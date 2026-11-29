@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.0.7: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.0.8: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KkjfI71VXp6kQ++wy9jzr/HgEbDCS8W6x48sJcZsBbg='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YRTs9kz/6Kn94DOaIepG+pe7pWuJI+Ua4n2/xstibQU='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -228,6 +228,9 @@ main{min-height:0;position:relative}
 /* @redline-start: everything up to @redline-end is also embedded in the exported redline */
 /* diff marks */
 del,ins{text-decoration:none}
+/* a line break its writer put inside a paragraph: an empty block, so two that meet (around a line a decision hides),
+   or one that opens or ends a paragraph, make no empty line */
+.nl{display:block}
 .ctl{font:600 .62em/1 var(--mono);color:var(--flag);background:var(--flag-bg);border:1px solid var(--flag);border-radius:4px;padding:1px 3px;margin:0 1px;vertical-align:.18em;unicode-bidi:isolate}
 .h{border-radius:3px}
 .h:not(.off){cursor:pointer}
@@ -251,6 +254,7 @@ del,ins{text-decoration:none}
 /* the flag dot is painted behind a no-break space, so a line can never end with the dot and leave its change on the next one */
 .h.fl.h0::before{content:"\00A0";font-size:0;padding:12px 7px 1px;margin:0 1.5px 0 -1.5px;background:radial-gradient(circle,var(--t-meaning) 3.1px,var(--flag-bg) 3.9px,var(--flag-bg) 6.1px,transparent 6.9px)}
 .h.cur{outline:2px solid var(--ring);outline-offset:2px}
+.h.cur.sep{outline:none}
 .blk{border-left:3px solid transparent;padding-left:14px;margin-left:-17px!important;border-radius:2px}
 .blk-del{border-left-color:var(--del-line)}.blk-ins{border-left-color:var(--ins-line)}.blk-mvs,.blk-mvd{border-left-color:var(--mv-line)}
 .blk.cur{box-shadow:-3px 0 0 var(--accent)}
@@ -271,7 +275,7 @@ del,ins{text-decoration:none}
 .uni .blk.acc.blk-mvs,.uni .blk.rej.blk-mvd,.uni .blk.off.blk-del:not(.rej),.uni .blk.off.blk-ins.rej,.uni .blk.off.blk-mvs:not(.rej){display:none}
 /* a decision that leaves no words behind (an accepted deletion, a rejected insertion) keeps a small caret where the
    words were, so it can still be found, read and undone in the text */
-.uni .h.acc.od:not(.off)::after,.uni .h.rej.oi:not(.off)::after{content:"\2038";font:600 .95em/1 var(--sans);padding:0 .1em;cursor:pointer}
+.uni .h.acc.od:not(.off):not(.sep)::after,.uni .h.rej.oi:not(.off):not(.sep)::after{content:"\2038";font:600 .95em/1 var(--sans);padding:0 .1em;cursor:pointer}
 .uni .h.acc.od::after{color:var(--del-line)}.uni .h.rej.oi::after{color:var(--ins-line)}
 .uni .blk.acc.blk-del:not(.off),.uni .blk.rej.blk-ins:not(.off){margin:-.5em 0 .5em;line-height:1}
 .blk.off,.blk.acc,.blk.rej{border-left-color:transparent}
@@ -1057,14 +1061,22 @@ function pairDelims(toks) {
 
 /* ---------- paragraphs & sentences ---------- */
 const RE_LINE_END = /[.!?:;…。！？]["”’')\]*_]*\s*$/;
-// Hard-wrapped prose (an email, a terminal paste) breaks lines mid-sentence: the next line carries on in lower case.
+// The width a hard-wrapped text is wrapped at: nine lines in ten are no longer
+function wrapWidth(text, lines) {
+  const ls = lines.map(l => text.slice(l[0], l[1]).trim().length).filter(x => x).sort((p, q) => p - q);
+  return ls[Math.floor((ls.length - 1) * 0.9)] || 0;
+}
+// Hard-wrapped prose (an email, a terminal paste) breaks lines mid-sentence: the next line carries on in lower case after
+// a line that comes close to the width the text is wrapped at. After a short line it is no wrapping: "test123" typed
+// under a title, a web address under the name of a licence, a soft line break in a Word file.
 function looksWrapped(text, lines) {
   let pairs = 0, cont = 0;
+  const W = wrapWidth(text, lines);
   for (let li = 0; li + 1 < lines.length; li++) {
     const a = text.slice(lines[li][0], lines[li][1]), b = text.slice(lines[li + 1][0], lines[li + 1][1]);
     if (!/\S/.test(a) || !/\S/.test(b)) continue;
     pairs++;
-    if (!RE_LINE_END.test(a) && /^\s*[\p{Ll}]/u.test(b)) cont++;
+    if (!RE_LINE_END.test(a) && /^\s*[\p{Ll}]/u.test(b) && a.trim().length >= 0.6 * W) cont++;
   }
   return pairs > 0 && cont >= Math.max(1, Math.ceil(pairs * 0.3));
 }
@@ -1083,7 +1095,7 @@ function splitParas(text, mode, md) {
   }
   if (mode === 'auto') mode = /\S[^\S\n]*\n(?:[^\S\n]*\n)+[^\S\n]*\S/.test(text) ? 'blank' : looksWrapped(text, lines) ? 'wrap' : 'line';
   let W = 0;
-  if (mode === 'wrap') { const ls = lines.map(l => text.slice(l[0], l[1]).trim().length).filter(x => x).sort((p, q) => p - q); W = ls[Math.floor((ls.length - 1) * 0.9)] || 0; }
+  if (mode === 'wrap') W = wrapWidth(text, lines);
   const groups = []; let g = null, inFence = false, prevLine = '';
   const close = () => { if (g) { groups.push(g); g = null; } };
   for (let li = 0; li < lines.length; li++) {
@@ -1285,6 +1297,8 @@ function parseDoc(text, opt) {
     }
     const pIdx = paras.length, t0 = toks.length, u0 = units.length;
     r.toks[0].first = true;
+    // a line break inside the paragraph that its writer put there (see splitParas) is drawn as one: nl
+    if (sp.lineEnds) for (const tk of r.toks) if (!tk.first && tk.pre.indexOf('\n') >= 0) tk.nl = true;
     const lab = leadLabel(r.toks);
     if (lab) labs.push({ tok: r.toks[lab.at], fam: lab.fam, vals: lab.vals, ok: !!lab.sure });
     // Footnote marks in the text ("…agreed.[2]") are numbering too, where one runs on from the last: add a footnote
@@ -1345,7 +1359,7 @@ function parseDoc(text, opt) {
     if (!nw) for (let t = u.t0; t < u.t1; t++) bag.set(toks[t].k, (bag.get(toks[t].k) || 0) + 1);
     u.key = keys.join('\u0001'); u.wk = wk.join('\u0001'); u.bag = bag; u.nw = nw; // wk: the words alone, without markup or punctuation
   }
-  return { text, toks, units, paras, lead: lead === null ? text.slice(0, sepStart) : lead, mode: sp.mode };
+  return { text, toks, units, paras, lead: lead === null ? text.slice(0, sepStart) : lead, mode: sp.mode, lineEnds: sp.lineEnds };
 }
 
 function computeIdf(A, B) {
@@ -3070,7 +3084,10 @@ const badge = c => '<span class="ctl" title="' + esc(cpName(c) || cpCode(c)) + '
 // and inside changes, invisible characters too
 function vis(s, changed) { let h = esc(s).replace(RE_BIDI_G, badge); if (changed) h = h.replace(RE_HIDDEN_G, (m, emoji) => emoji ? m : badge(m)); return h; }
 const tokHtml = (t, o, changed) => t.kind === K_M ? (changed || o.markup ? '<span class="mk">' + esc(t.t) + '</span>' : '') : vis(t.t, changed);
-const preHtml = t => t.first || !t.pre ? '' : ' ';
+// the space in front of a word: a line break where its writer put one (nl, drawn as the empty block NL: see .nl), one
+// space anywhere else
+const NL = '<span class="nl"></span>';
+const preHtml = t => t.first || !t.pre ? '' : t.nl ? NL : ' ';
 const wsMark = s => Array.from(s, c => c === '\t' ? '⇥' : c === ' ' ? '·' : '⍽').join('');
 
 // A "moved" tag names the text's other place, and its arrow points there: "moved to ↓" at its old place and "moved
@@ -3105,11 +3122,13 @@ function Writer(M, o) {
   W.close = () => { W.flush(); if (W.open >= 0) { W.html += '</span>'; W.open = -1; W.off = false; } };
   // The first mark of a change gets the class h0: its flag dot is drawn there, and the minimap and the keyboard go there.
   // end: which end of a move this is ('src' or 'dst'); a move has a first mark at each of its two ends. wrap: a mark that
-  // only holds the space after a change; it carries on a mark that is open and never counts as a first one.
-  W.openH = (id, end, wrap) => {
+  // only holds the space after a change; it carries on a mark that is open and never counts as a first one. sep: a mark
+  // that only holds a line break in front of a change or after it, apart from the change's own marks, so the flag dot
+  // and the ‸ of a change stay on the line of its words (it draws neither ‸ nor the outline of the selected change).
+  W.openH = (id, end, wrap, sep) => {
     if (W.open === id && (wrap || W.end === end)) return;
     W.close();
-    let c = hunkClass(M.hunks[id], o);
+    let c = hunkClass(M.hunks[id], o) + (sep ? ' sep' : '');
     const key = id + (end || '');
     if (!wrap && !W.firstSeen.has(key)) { W.firstSeen.add(key); c += ' h0'; }
     W.html += '<span class="' + c + '" data-h="' + id + '">';
@@ -3132,8 +3151,10 @@ function wordPieces(W, ta, tb, o) {
   if (ta.kind === K_M || tb.kind === K_M) { W.piece('d', tokHtml(ta, o, true)); W.piece('i', tokHtml(tb, o, true)); return; }
   charPieces(W, ta.t, tb.t, 'a'); charPieces(W, ta.t, tb.t, 'b');
 }
-function spaceMark(W, ph, side) {
-  W.piece(null, ' ');
+// pa, pb: the space in front of the word in each draft (preHtml). Inline, where they differ, each goes with its side of
+// the change, like words; a column passes its own draft's as pa.
+function spaceMark(W, ph, side, pa, pb) {
+  if (side !== 'u' || pa === pb) W.piece(null, pa); else { W.piece('d s', pa); W.piece('i s', pb); }
   if (ph.layout) W.raw('<span class="wsm">↵</span>');
   else W.raw('<span class="wsm">' + (side === 'a' ? wsMark(ph.wa) || '·' : side === 'b' ? wsMark(ph.wb) || '·' : (wsMark(ph.wa) || '·') + '→' + wsMark(ph.wb)) + '</span>');
 }
@@ -3190,23 +3211,34 @@ function renderUnified(M, o) {
     let lead = false;
     if (e.ride != null && !tagged.has(e.end + e.ride)) {
       // one tag at each place of a move, in front of its first words (a paragraph break may come before them), with
-      // the space before them outside its mark
+      // the space before them outside its mark. (A line break goes in a mark of its own, sep: where the move's decision
+      // hides this place, it goes with it, as at the start of a change below.)
       tagged.add(e.end + e.ride);
       const t0 = e.k === '-' || (e.k === '~' && e.end === 'src') ? A.toks[e.a] : B.toks[e.b];
-      W.close(); W.piece(null, preHtml(t0));
+      W.close();
+      if (t0.nl) { W.openH(e.ride, e.end, true, true); W.piece(e.end === 'src' ? 'd s' : 'i s', NL); W.close(); }
+      else W.piece(null, preHtml(t0));
       W.openH(e.ride, e.end); W.raw(tagHtml(hunks[e.ride], e.end === 'src'));
       W.hoist = { d: true, i: true }; lead = true;
     }
     if (e.k === '=' || e.k === '~') {
       const ta = A.toks[e.a], tb = B.toks[e.b];
       if (e.ph != null) {
-        const ph = hunks[e.ph];
+        const ph = hunks[e.ph], pa = preHtml(ta), pb = preHtml(tb), word = e.k === '~' && e.ph === e.h;
         // the space after a change follows that change's decision, so it is wrapped in a mark of that change; a
-        // spacing change, or a respelled word whose own space differs, is marked in its own right
-        W.openH(e.ph, undefined, ph.kind !== 'space' && !(e.k === '~' && e.ph === e.h));
-        if (ph.kind === 'space') spaceMark(W, ph, 'u');
-        else { W.piece('d s', preHtml(ta)); W.piece('i s', preHtml(tb)); }
-        if (e.k !== '~' || e.ph !== e.h) W.close();
+        // spacing change, or a respelled word whose own space differs, is marked in its own right. (A line break there
+        // stands apart from the change's own mark: plain where both drafts have one, in a mark of its own, sep, where one
+        // has; so an accepted deletion's ‸ stays at the end of its line. A respelled word's own line break goes in such a
+        // mark in front of the word's, as at the start of a change below.)
+        if (ph.kind !== 'space' && !word && pa === NL && pb === NL) { W.close(); W.piece(null, NL); }
+        else {
+          const sep = ph.kind !== 'space' && (pa === NL || pb === NL);
+          if (sep) W.close();
+          W.openH(e.ph, undefined, ph.kind !== 'space' && (!word || sep), sep);
+          if (ph.kind === 'space') spaceMark(W, ph, 'u', pa, pb);
+          else { W.piece('d s', pa); W.piece('i s', pb); }
+          if (!word || sep) W.close();
+        }
       } else { W.close(); if (!lead) W.piece(null, preHtml(tb)); }
       if (e.k === '=') { W.close(); W.piece(null, tokHtml(tb, o, false)); }
       else { W.openH(e.h); wordPieces(W, ta, tb, o); }
@@ -3226,7 +3258,18 @@ function renderUnified(M, o) {
       const nx = entries[y], sp = t => !!t && !t.first && /\s/.test(wsOf(t)), after = t => !t || t.kind === K_PB || t.kind === K_EOF || sp(t);
       const nA = nx && nx.k !== '+' ? A.toks[nx.a] : null, nB = nx && nx.k !== '-' ? B.toks[nx.b] : null;
       const okA = fd ? sp(fd) : after(nA), okB = fi ? sp(fi) : after(nB);
-      if ((fd || fi) && okA && okB) { W.close(); W.piece(null, ' '); W.hoist = { d: !!fd, i: !!fi }; }
+      // (A line break is pulled out only when both sides open with one. Otherwise it goes with its side, in a mark of its
+      // own (sep) in front of the first one: that one, where the flag dot is drawn and the keyboard goes, then starts at
+      // the words, not at the end of the line above; and a line taken out or put in leaves its ‸ at the end of the line
+      // above once decided, not on a line of its own.)
+      const brA = !!(fd && fd.nl), brB = !!(fi && fi.nl);
+      if ((fd || fi) && okA && okB && (fd && fi ? brA === brB : !brA && !brB)) { W.close(); W.piece(null, preHtml(fd || fi)); W.hoist = { d: !!fd, i: !!fi }; }
+      else if (brA || brB) {
+        W.close(); W.openH(e.h, e.mv, true, true);
+        if (fd) W.piece('d s', preHtml(fd));
+        if (fi) W.piece('i s', preHtml(fi));
+        W.close(); W.hoist = { d: !!fd, i: !!fi };
+      }
     }
     W.openH(e.h, e.mv);
     if (e.k === '-') {
@@ -3276,7 +3319,7 @@ function renderSide(M, o, D, side, p, W) {
       // as the first one of its change in the column it drew the flag dot in front of words that hadn't changed.
       const ph = e.ph != null ? hunks[e.ph] : null;
       W.close();
-      if (ph && ph.kind === 'space') { W.openH(e.ph); spaceMark(W, ph, side); W.close(); }
+      if (ph && ph.kind === 'space') { W.openH(e.ph); spaceMark(W, ph, side, preHtml(tok)); W.close(); }
       else if (!lead) W.piece(null, preHtml(tok));
       if (e.k === '=') W.piece(null, tokHtml(tok, o, false));
       else { W.openH(e.h); if (tok.kind === K_M) W.piece(side === 'a' ? 'd' : 'i', tokHtml(tok, o, true)); else charPieces(W, A.toks[e.a].t, B.toks[e.b].t, side); }
@@ -3285,7 +3328,7 @@ function renderSide(M, o, D, side, p, W) {
     const h = hunks[e.h];
     const runStart = W.open !== e.h;
     const hoist = !lead && runStart && !tok.first && /\s/.test(tok.pre);
-    if (hoist) { W.close(); W.piece(null, ' '); }
+    if (hoist) { W.close(); W.piece(null, preHtml(tok)); }
     W.openH(e.h, e.mv);
     const charwise = h.char && !e.mv && tok.kind !== K_M;
     const cls = (side === 'a' ? 'd' : 'i') + (e.mv ? (side === 'a' ? ' ms' : ' md') : '');
@@ -3385,7 +3428,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.0.7', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.0.8', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -4775,9 +4818,13 @@ function wire() {
       for (const h of $$('[data-h]', box)) for (const x of $$(keep(+h.dataset.h) ? '.d' : '.i', h)) x.remove();
     }
     for (const x of $$('.mvtag,.wsm,.ctl,.pm', box)) x.remove();
+    // A line break its writer put there is an empty block on screen (.nl). It is copied as one line break, also where
+    // several meet (around a version left out), and none where it meets the end of a paragraph, as the screen shows it.
+    for (const x of $$('.nl', box)) x.replaceWith('\u2028');
     for (const p of $$('p', box)) p.append('\n\n');
     // a dropped word leaves the spaces from both sides of it: one is enough
-    e.clipboardData.setData('text/plain', box.textContent.replace(/ {2,}/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim());
+    e.clipboardData.setData('text/plain', box.textContent.replace(/\s*\u2028\s*/g, m => m.includes('\n') ? '\n\n' : '\n')
+      .replace(/ {2,}/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim());
     e.preventDefault();
   });
   $('#brand').addEventListener('click', () => { if (st.screen === 'results') leaveResults(); });

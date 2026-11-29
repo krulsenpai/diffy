@@ -277,15 +277,16 @@ test('side by side: a row with no change showing is marked as the same on both s
 
 /* ---------- where a change is marked, and where its flag dot goes ---------- */
 // The first mark of a change carries the class h0: the flag dot is drawn in front of it, and the minimap and the
-// keyboard go there. A mark is blank when it holds nothing, or nothing but a space.
-const marks = html => [...html.matchAll(/<span class="h ([^"]*)" data-h="(\d+)">((?:<(del|ins) class="[di] s">\s*<\/\4>)*<\/span>)?/g)]
+// keyboard go there. A mark is blank when it holds nothing, or nothing but a space or a line break (an empty .nl).
+const marks = html => [...html.matchAll(/<span class="h ([^"]*)" data-h="(\d+)">((?:<(del|ins) class="[di] s">(?:\s|<span class="nl"><\/span>)*<\/\4>)*<\/span>)?/g)]
   .map(m => ({ id: +m[2], first: /\bh0\b/.test(m[1]), flagged: /\bfl\b/.test(m[1]), blank: m[3] !== undefined }));
 const columns = html => { const c = { a: '', b: '' }; for (const m of html.matchAll(/<div class="cell (a|b)[^"]*">([\s\S]*?)<\/div>/g)) c[m[1]] += m[2]; return c; };
 // ends: how many ends of a move the view shows. Inline shows both, and each has a first mark; a column shows one.
 function checkMarks(M, list, where, ends) {
   const firsts = new Map();
   for (const m of list) {
-    if (!firsts.has(m.id)) { assert.ok(m.first, where + ': change ' + m.id + ' has marks before its first one'); firsts.set(m.id, 0); }
+    // (a blank mark may come first: the line break a change opens with on one side only stands in a mark in front of it)
+    if (!firsts.has(m.id)) { if (m.blank) continue; assert.ok(m.first, where + ': change ' + m.id + ' has marks before its first one'); firsts.set(m.id, 0); }
     if (m.first) firsts.set(m.id, firsts.get(m.id) + 1);
     assert.ok(!(m.first && m.blank), where + ': change ' + m.id + ' starts with a mark that holds no words');
   }
@@ -1352,4 +1353,118 @@ test('decisions: after a fresh start, Undo or Ctrl+Z puts everything back and Ct
     checked++;
   }
   assert.ok(checked > 150, 'enough runs with decisions (' + checked + ')');
+});
+
+/* ---------- line breaks inside a paragraph ---------- */
+// The text a rendered comparison shows, as the browser draws it. Inline, a decided change shows one side (the style
+// rules .uni .h.acc .d and .uni .h.rej .i, and the paragraphs of a move's other place, are hidden), and so does one the
+// filters hide (.uni .h.off:not(.rej) .d); side by side, each column shows its own draft (a, b). A line break is an
+// empty block (.nl). Marks that are no text (a move's tag, a spacing mark) are left out.
+const ENTITY = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
+function shown(html) {
+  const out = { u: '', a: '', b: '' }, stack = [], has = (c, ...names) => names.every(n => c.includes(n));
+  const hidden = () => stack.some((c, i) => has(c, 'mvtag') || has(c, 'wsm') || has(c, 'acc', 'blk-mvs') || has(c, 'rej', 'blk-mvd') ||
+    (has(c, 'off', 'blk-del') && !has(c, 'rej')) || has(c, 'off', 'blk-ins', 'rej') || (has(c, 'off', 'blk-mvs') && !has(c, 'rej')) ||
+    (has(c, 'd') && stack.slice(0, i).some(p => has(p, 'h', 'acc') || (has(p, 'h', 'off') && !has(p, 'rej')))) || (has(c, 'i') && stack.slice(0, i).some(p => has(p, 'h', 'rej'))));
+  for (const [, close, tag, attrs, text] of html.matchAll(/<(\/?)([a-z0-9]+)([^>]*)>|([^<]+)/g)) {
+    const cell = stack.find(c => c.includes('cell')), where = cell ? (cell.includes('a') ? 'a' : 'b') : 'u';
+    if (text !== undefined) { if (!hidden()) out[where] += text.replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ENTITY[e]); }
+    else if (close) { stack.pop(); if (tag === 'p') out[where] += '\n\n'; }
+    else { const c = (/class="([^"]*)"/.exec(attrs) || [, ''])[1].split(' '); stack.push(c); if (c.includes('nl') && !hidden()) out[where] += '\n'; }
+  }
+  return out;
+}
+// its lines, with the spacing inside a line and the blank lines between paragraphs left aside (an empty block makes
+// no empty line inside a paragraph either)
+const linesOf = s => s.replace(/¶/g, '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+const allDecided = (M, d) => linesOf(shown(E.renderUnified(M, { markup: true, dec: () => d, cls: () => ' ' + d })).u);
+// a flagged change whose first mark opens with a line break: its flag dot would stand at the end of the line above
+const dotAbove = html => /<span class="(?=[^"]*\bfl\b)(?=[^"]*\bh0\b)h [^"]*"[^>]*>(?:<(?:del|ins) class="[^"]*">)?<span class="nl">/.test(html);
+
+test('a line break its writer put inside a paragraph is drawn as one, inline and side by side; a hard-wrapped text is joined', () => {
+  const letter = c => 'Please send the signed copy to:\nJohn Smith\n12 High Street\n' + c + '\n\nThe tide is full, the moon lies fair\nUpon the straits.\n';
+  const M = E.compare(letter('London'), letter('Leeds'), {});
+  assert.deepEqual(allDecided(M, 'acc'), ['Please send the signed copy to:', 'John Smith', '12 High Street', 'Leeds', 'The tide is full, the moon lies fair', 'Upon the straits.']);
+  const side = shown(E.renderSplit(M, {}));
+  assert.deepEqual(linesOf(side.a), linesOf(letter('London')));
+  assert.deepEqual(linesOf(side.b), linesOf(letter('Leeds')));
+  // a line put in, or taken out, shows on a line of its own, and is gone once decided its way
+  const flat = letter('London').replace('12 High Street\n', '12 High Street\nFlat 4\n');
+  for (const [x, y] of [[letter('London'), flat], [flat, letter('London')]]) {
+    const F = E.compare(x, y, {});
+    assert.deepEqual(linesOf(shown(E.renderUnified(F, {})).u).slice(1, 5), ['John Smith', '12 High Street', 'Flat 4', 'London']);
+    assert.deepEqual(allDecided(F, 'acc'), linesOf(y));
+    assert.deepEqual(allDecided(F, 'rej'), linesOf(x));
+  }
+  // an email wrapped at a fixed width: its lines are joined into paragraphs, as before
+  const email = w => 'Hi Sam,\n\nThanks for sending the draft over. I read it on the train and\nthink the second section needs more ' + w + ' before we send it\nto the board next week.\n\nBest,\nKim\n';
+  assert.deepEqual(allDecided(E.compare(email('work'), email('detail'), {}), 'acc'),
+    ['Hi Sam,', 'Thanks for sending the draft over. I read it on the train and think the second section needs more detail before we send it to the board next week.', 'Best, Kim']);
+});
+
+test('a line in small letters after a short one is no hard wrapping: "test123" typed under the title of the example', () => {
+  const B = EX_A.replace('The Lighthouse Proposal\n\n', 'The Lighthouse Proposal\ntest123\n'), M = E.compare(EX_A, B, {});
+  // (read as wrapped, the title was "removed" and "The Lighthouse Proposal test123" added, flagged as names and a number)
+  assert.deepEqual(M.order.map(id => label(M.hunks[id])), ['Paragraphs merged', 'Sentence added']);
+  const acc = allDecided(M, 'acc');
+  assert.deepEqual(acc.slice(0, 2), ['The Lighthouse Proposal', 'test123']);
+  assert.match(acc[2], /^In 2019, /);
+});
+
+test('inline and side by side show the lines of the text, however the changes are decided, and a flag dot stays on its line, on random edits', () => {
+  const rnd = random(2811);
+  const base = 'Dear Ms Jones,\n\nThank you for your letter of 3 May. Please send the signed copy to:\nJohn Smith\n12 High Street\nLondon\n\n' +
+    'The tide is full, the moon lies fair\nUpon the straits.\nCome to the window, sweet is the night air!\n\n' + EX_A.split('\n\n').slice(1, 3).join('\n\n') +
+    '\n\nOur terms:\n- payment within 30 days\n- delivery by courier\nSigned,\nThe Board\n';
+  const WORDS = ['Leeds', 'river', 'Flat 9', 'must', 'not', '45', 'the', '**bold**'];
+  // lines put in, taken out, joined, split and moved, and words replaced
+  const edit = s => {
+    for (let k = 1 + Math.floor(rnd() * 3); k > 0; k--) {
+      const ls = s.split('\n'), r = rnd(), at = Math.floor(rnd() * ls.length);
+      if (r < 0.17) ls.splice(at, 0, rnd.pick(WORDS));
+      else if (r < 0.34 && ls[at]) ls.splice(at, 1);
+      else if (r < 0.5 && at + 1 < ls.length && ls[at].trim() && ls[at + 1].trim()) ls.splice(at, 2, ls[at] + ' ' + ls[at + 1]);
+      else if (r < 0.66) { const w = ls[at].split(' '); if (w.length > 2) { const c = 1 + Math.floor(rnd() * (w.length - 1)); ls[at] = w.slice(0, c).join(' ') + '\n' + w.slice(c).join(' '); } }
+      else if (r < 0.83) { if (ls[at].trim()) { const [l] = ls.splice(at, 1); ls.splice(Math.floor(rnd() * (ls.length + 1)), 0, l); } }
+      else { const w = ls[at].split(' '); w[Math.floor(rnd() * w.length)] = rnd.pick(WORDS); ls[at] = w.join(' '); }
+      s = ls.join('\n');
+    }
+    return s;
+  };
+  let runs = 0, moved = 0, touching = 0;
+  for (let run = 0; run < 300; run++) {
+    // ("Paragraphs: Each line" has no line breaks inside a paragraph: every line is one. The inline view draws the
+    // paragraphs of the texts whatever was decided, a known limit of its own.)
+    const a = rnd() < 0.3 ? edit(base) : base, b = edit(a), opt = { markdown: rnd() < 0.7, moves: rnd() < 0.8, paraMode: rnd.pick(['auto', 'blank']) };
+    const M = E.compare(a, b, opt);
+    // (a text read as hard-wrapped joins its lines into paragraphs, as the first of these tests says)
+    if (a === b || [M.A, M.B].some(D => D.mode === 'wrap' || (D.mode === 'blank' && !D.lineEnds))) continue;
+    runs++; if (M.order.some(id => M.hunks[id].kind === 'move')) moved++;
+    const where = ' (run ' + run + ', ' + JSON.stringify(opt) + ')\noriginal: ' + JSON.stringify(a) + '\nrevised:  ' + JSON.stringify(b);
+    assert.deepEqual(allDecided(M, 'acc'), linesOf(acceptAll(M)), 'inline, every change accepted' + where);
+    assert.deepEqual(allDecided(M, 'rej'), linesOf(rejectAll(M)), 'inline, every change rejected' + where);
+    // Each change decided one way or the other, at random (moved text and the edits made to it apart). Two words kept
+    // from two different changes can touch, as in 1.0.7 (a known limit of its own): "-" put in and the "-" of "- delivery"
+    // kept, with nothing between them, reads "-- delivery" where Final has two lines. That is allowed here, and only that.
+    const mix = new Map(M.order.map(id => [id, rnd() < 0.5 ? 'acc' : 'rej'])), d = h => mix.get(h.id) || 'acc';
+    const got = linesOf(shown(E.renderUnified(M, { markup: true, dec: d, cls: h => ' ' + d(h) })).u), want = linesOf(E.merge(M, h => d(h) === 'acc', true));
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      const g = got.map(x => x.replace(/ /g, '')), w = want.map(x => x.replace(/ /g, ''));
+      let i = 0, j = 0;
+      while (i < g.length && j < w.length) if (g[i] === w[j]) { i++; j++; } else if (g[i] === w[j] + w[j + 1]) { i++; j += 2; } else break;
+      assert.ok(i === g.length && j === w.length, 'inline, a mix of decisions ' + JSON.stringify([...mix]) + where + '\nshown: ' + JSON.stringify(got) + '\nFinal: ' + JSON.stringify(want));
+      touching++;
+    }
+    // every change undecided and hidden by the filters reads as the revised text
+    assert.deepEqual(linesOf(shown(E.renderUnified(M, { markup: true, hidden: () => true })).u), linesOf(b), 'inline, every change hidden by the filters' + where);
+    const inline = E.renderUnified(M, { markup: true }), split = E.renderSplit(M, { markup: true }), side = shown(split);
+    assert.deepEqual(linesOf(side.a), linesOf(a), 'side by side, the original' + where);
+    assert.deepEqual(linesOf(side.b), linesOf(b), 'side by side, the revised text' + where);
+    assert.ok(!dotAbove(inline) && !dotAbove(split), 'a flag dot at the end of the line above its change' + where);
+    // (a line break is an empty block, never a line feed: two line feeds would make an empty line wherever a decision
+    // hides what stood between them)
+    assert.ok(!/\n/.test(inline) && !/\n/.test(split), 'a line feed in the drawn text' + where);
+  }
+  assert.ok(runs > 150 && moved > 30, 'enough runs whose line breaks are their writer\'s own (' + runs + '), with moved lines (' + moved + ')');
+  assert.ok(touching < runs / 20, 'words that touch stay rare (' + touching + ' of ' + runs + ')');
 });

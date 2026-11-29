@@ -2,6 +2,13 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.0.8
+
+Lines look the way they were written.
+
+- **Line breaks show where the writer put them.** An address, a poem, a list, a title above its date, or a line break made in Word with Shift+Enter: Inline and Side by side used to run those lines together into one. Now each line stands on its own, as it does in Final, on paper and in the exported redline page. Text wrapped at a fixed width, such as an old email, is still joined into paragraphs.
+- **One line in small letters is not a wrapped email.** A line such as "test123" typed under a title made Diffy read the whole text as wrapped at a fixed width, so the title showed as removed and added again, with false flags. Now it takes many lines that run to about the same width to look wrapped.
+
 ## 1.0.7
 
 Fixes from two stress tests and two close reviews of the code. One new setting; nothing else to learn.
