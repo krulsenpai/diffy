@@ -2,6 +2,16 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.0.9
+
+A clause taken out whole is flagged like any other edit, and the browser is asked not to remember your texts.
+
+- **A sentence added or taken out whole gets flags, like any other edit.** Deleting "The tenant shall not sublet the flat." got no flag, while deleting only its "not" did, so "Meaning only" hid the deleted clause. Now a sentence or paragraph added or removed whole gets the flags its words call for: a "not" gone, a "must" or a "may", a figure, a date, a name, a link. One with none of those still has no flag, as anywhere else. In a much revised text you will see many more yellow dots and underlines, one on most added or removed paragraphs, and like any flagged edit those paragraphs count under their flags in the filters and in Insights, not under Added or Removed.
+- **A power of ten is a figure.** "€10⁶" (a million) changed to "€106" was filed as typography, which the Default filters hide. A raised or lowered figure right after a figure now counts as part of the number, so the change is flagged. "m²" → "m2" is still typography.
+- **No tick over hidden changes.** When the filters hide every change, the note above the text shows a tick only if the hidden changes are spacing and typography alone.
+- **The browser is asked not to remember your texts.** Browsers remember what was typed into a page, to fill it in again when you come back to it or when they restore your tabs. Going to another page and pressing Back could bring both texts back that way. Diffy now asks the browser not to remember them. A browser may still keep the page you just left, texts and all, alive in its memory for a little while so that Back is instant; closing the tab ends that.
+- **Writing assistants and translators are asked to stay out.** The boxes carry the markers that writing assistants such as Grammarly and LanguageTool honour, and your texts on screen and in the exported redline page carry the one that asks a browser's translator to leave them alone. No page can stop an extension that may read every site, so the privacy panel and the README now say so, and suggest a private window for a sensitive text.
+
 ## 1.0.8
 
 Lines look the way they were written.

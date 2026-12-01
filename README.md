@@ -101,6 +101,7 @@ A privacy policy is a promise. Diffy ships a rule your browser enforces.
 - **One script.** `script-src` allows only the script inside the file, matched by its SHA-256 hash. Nothing injected or added can run beside it.
 - **No way out.** A policy cannot stop a page from sending you to another address, so that part is the script's job: it has no links out and nothing that navigates. It is the only code that runs, and you can read it.
 - **Nothing kept.** Your texts live in the tab and go when it closes. Only your settings are saved, in your browser's `localStorage`.
+- **Extensions are the exception.** A browser extension you allow on every site can read any page, Diffy's too, and the page's policy can't stop it. Diffy asks writing assistants and translators to leave your texts alone, but can't make them. For a sensitive text, use a private window, where browsers keep extensions out unless you let them in.
 - **A copy you can verify.** The hash in the policy ties the script to the policy, and whoever edits the file can edit both. So each release also lists the SHA-256 of `diffy.html` itself. Match it and you have the released file, byte for byte.
 
 Check it yourself: open DevTools, watch the Network tab, compare something. Or read the source. It is one file.

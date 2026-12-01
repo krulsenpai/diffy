@@ -47,6 +47,17 @@ test('nothing in the app is a clickable link', () => {
   assert.ok(!/window\.open|location\.(?:href|assign|replace)\s*[=(]/.test(script), 'no code that navigates');
 });
 
+test('the browser is asked not to remember the texts, and writing assistants and translators to leave them alone', () => {
+  // without autocomplete="off" the browser filled both boxes again after Back, and kept them to restore the tab
+  for (const id of ['ta', 'tb']) {
+    const tag = new RegExp('<textarea id="' + id + '"[^>]*>').exec(html)[0];
+    for (const at of ['autocomplete="off"', 'spellcheck="false"', 'data-gramm="false"', 'data-gramm_editor="false"', 'data-enable-grammarly="false"', 'data-lt-active="false"']) assert.ok(tag.includes(at), id + ': ' + at);
+  }
+  // every place that shows the texts, or the names of their files, and the redline page Diffy exports
+  for (const id of ['topMid', 'nameA', 'nameB', 'dscroll', 'clist', 'hcard', 'toasts']) assert.match(html, new RegExp('id="' + id + '"[^>]*translate="no"'), id);
+  assert.ok(script.includes('<!doctype html><html lang="en" data-theme="light" translate="no">'), 'the exported redline');
+});
+
 test('printing uses the light palette whatever the theme', () => {
   // the print rules must outrank the hand-picked dark theme, :root[data-oled][data-theme="dark"], and set the text colour again
   const print = /@media print\{\s*(?:\/\*[\s\S]*?\*\/\s*)?(:root\S*)\{([^}]*)\}/.exec(html);
@@ -360,6 +371,25 @@ test('a hidden character inside a word is a change of that character, not of the
   assert.deepEqual(read('Meet today.', 'Meet to' + ZWSP + 'morrow.'), ['Reworded [number, lookalike]']);
 });
 
+test('a raised or lowered figure after a figure is part of the number: €10⁶ → €106 is a changed figure, not typography', () => {
+  const sup = c => String.fromCharCode({ 2: 0xB2, 6: 0x2076 }[c]), sub2 = String.fromCharCode(0x2082);
+  // (it was filed as typography, which the Default filters hide: a million became 106 under "Same wording")
+  const M = E.compare('The approved budget is €10' + sup(6) + '.\n', 'The approved budget is €106.\n', {});
+  assert.deepEqual([labels(M), M.hunks[M.order[0]].finfo[0][1]], [['Reworded [number]'], '“10' + sup(6) + '” → “106”']);
+  assert.equal(acceptAll(M), 'The approved budget is €106.\n'); assert.equal(rejectAll(M), 'The approved budget is €10' + sup(6) + '.\n');
+  assert.deepEqual(read('We need 10' + sup(2) + ' units.', 'We need 102 units.'), ['Reworded [number]']);
+  assert.deepEqual(read('The budget is 106 euros.', 'The budget is 10' + sup(6) + ' euros.'), ['Reworded [number]']);
+  assert.deepEqual(read('Write 10' + sub2 + ' here.', 'Write 102 here.'), ['Reworded [number]']);
+  // a hidden character between the figure and its power is a change of that character only, and hides no power
+  const ZWSP = String.fromCharCode(0x200b);
+  assert.deepEqual(read('Use 10' + ZWSP + sup(6) + ' units.', 'Use 10' + sup(6) + ' units.'), ['Hidden character removed [lookalike]']);
+  assert.deepEqual(read('Use 10' + ZWSP + sup(6) + ' units.', 'Use 10' + ZWSP + '6 units.'), ['Reworded [number]']);
+  // after a letter it is a unit, a formula or a footnote mark, and the same either way
+  assert.deepEqual(read('The room is 12 m' + sup(2) + '.', 'The room is 12 m2.'), ['Typography']);
+  assert.deepEqual(read('Pour the H' + sub2 + 'O in.', 'Pour the H2O in.'), ['Typography']);
+  assert.deepEqual(read('The court agreed' + String.fromCharCode(0xB9) + ' at once.', 'The court agreed1 at once.'), ['Typography']);
+});
+
 test('a change\'s context starts with "…" only when its paragraph goes on further back', () => {
   const M = E.compare(EX_A, EX_B, {}), ctx = sub => E.contextBefore(M, M.hunks.find(h => E.textOf(M.B, h.b, 0) === sub), 4);
   assert.equal(ctx('Marta'), 'Dr.');
@@ -487,7 +517,8 @@ test('a clause added to a numbered text is one addition and one renumbering', ()
   const styles = [n => '3.' + n, n => n + '.', n => n + ')', n => '(' + 'abcdefg'[n - 1] + ')', n => '(' + ['i', 'ii', 'iii', 'iv', 'v'][n - 1] + ')', n => 'Article ' + n + '.', n => '§ ' + n];
   for (const fmt of styles) for (const markdown of [true, false]) {
     const M = E.compare(numbered(CLAUSES, fmt) + '\n', numbered(withNew, fmt) + '\n', { markdown }), where = fmt(2) + (markdown ? '' : ', Markdown off');
-    assert.deepEqual(labels(M), ['Paragraph added', 'Numbering'], where);
+    // (the new clause is flagged for its words: "shall", "each", "Supplier")
+    assert.deepEqual(labels(M), ['Paragraph added [modal, scope, name]', 'Numbering'], where);
     const h = M.hunks[M.order[1]];
     assert.equal(h.places, 3, where + ': the three clauses after the new one');
     assert.deepEqual([h.tier, h.flags.length], ['mech', 0], where + ': never a changed figure');
@@ -652,7 +683,7 @@ test('a footnote mark belongs to its sentence, and renumbered marks are numberin
   const a = 'The court agreed.[1] The appeal failed.[2] Costs were awarded.[3]\n\n' + notes(['Smith v Jones.', 'Ibid.', 'Rule 44.']);
   const b = 'The court agreed.[1] The ruling was narrow.[2] The appeal failed.[3] Costs were awarded.[4]\n\n' + notes(['Smith v Jones.', 'Brown v Green.', 'Ibid.', 'Rule 44.']);
   const M = E.compare(a, b, {});
-  assert.deepEqual(labels(M), ['Sentence added', 'Numbering', 'Paragraph added']);
+  assert.deepEqual(labels(M), ['Sentence added', 'Numbering', 'Paragraph added [name]']);
   assert.equal(M.hunks[M.order[1]].places, 4);
   assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
   // a number in brackets with a space before it is a reference, and stays a changed number
@@ -728,8 +759,8 @@ test('CriticMarkup: a paragraph that is kept and one that is suggested stay two 
   // a paragraph taken out and another put in: with the removal refused, the new paragraph was glued onto the old one
   const a = 'The intro stays as it is.\n\nThe charter was amended in 1923 to admit women.\n', b = 'The intro stays as it is.\n\nExtend the misting array to Chambers 6 and 7.\n';
   const M = E.compare(a, b, {}), [rem, add] = M.order.map(id => M.hunks[id]);
-  assert.equal(E.critic(M, h => h === rem ? 'rej' : null), 'The intro stays as it is.\n\nThe charter was amended in 1923 to admit women.{++\n\nExtend the misting array to Chambers 6 and 7.++}\n');
-  assert.equal(E.critic(M, h => h === add ? 'acc' : null), 'The intro stays as it is.{--\n\nThe charter was amended in 1923 to admit women.--}\n\nExtend the misting array to Chambers 6 and 7.\n');
+  assert.equal(E.critic(M, h => h === rem ? 'rej' : null), 'The intro stays as it is.\n\nThe charter was amended in 1923 to admit women.{++\n\nExtend the misting array to Chambers 6 and 7.++}{>>Numbers & dates: Added “6”, “7”; Names: Added “Chambers”<<}\n');
+  assert.equal(E.critic(M, h => h === add ? 'acc' : null), 'The intro stays as it is.{--\n\nThe charter was amended in 1923 to admit women.--}{>>Numbers & dates: Removed “1923”<<}\n\nExtend the misting array to Chambers 6 and 7.\n');
   // a paragraph split is one suggestion, and the indentation of a paragraph stays outside the suggestion that opens it
   assert.equal(E.critic(E.compare('One sentence here. Another sentence there.\n', 'One sentence here.\n\nAnother sentence there.\n', {}), null), 'One sentence here.{~~ ~>\n\n~~}Another sentence there.\n');
   assert.equal(E.critic(E.compare('  Alpha beta.\n', '  beta.\n', {}), null), '  {--Alpha --}beta.\n');
@@ -825,14 +856,28 @@ test('hidden characters: invisible tag letters, and any number of them inside a 
 });
 
 test('texts with nothing in common are a removal and an addition, not a rewrite', () => {
-  // one paragraph taken out and another put in its place: no flag reads "1923 → 6"
-  assert.deepEqual(read('Intro stays the same.\n\nThe charter was amended in 1923 to admit women.\n\nClosing stays the same.',
-    'Intro stays the same.\n\nExtend the misting array to Chambers 6 and 7.\n\nClosing stays the same.'), ['Paragraph removed', 'Paragraph added']);
-  assert.deepEqual(read('[2] The original charter is kept in a frame the cats are not permitted to sit on.', '[2] Letter from Hygrotek Ltd to the committee, 9 November 2026.'), ['Paragraph removed', 'Paragraph added']);
+  // one paragraph taken out and another put in its place: no flag reads "1923 → 6" (each is flagged for its own words)
+  const out = 'Intro stays the same.\n\nThe charter was amended in 1923 to admit women.\n\nClosing stays the same.', put = 'Intro stays the same.\n\nExtend the misting array to Chambers 6 and 7.\n\nClosing stays the same.';
+  assert.deepEqual(read(out, put), ['Paragraph removed [number]', 'Paragraph added [number, name]']);
+  assert.deepEqual(flagsOf(out, put), ['number: Removed “1923”', 'number: Added “6”, “7”', 'name: Added “Chambers”']);
+  assert.deepEqual(read('[2] The original charter is kept in a frame the cats are not permitted to sit on.', '[2] Letter from Hygrotek Ltd to the committee, 9 November 2026.'), ['Paragraph removed [polarity, number, modal]', 'Paragraph added [number, name]']);
   // a line brought up to date is still that line, each of its figures a change of its own
   assert.deepEqual(flagsOf('Licence text\n\nVersion 1, February 1989\n\nThe body stays as it was.', 'Licence text\n\nVersion 2, June 1991\n\nThe body stays as it was.'), ['number: “1” → “2”', 'number: “1989”, “February” → “1991”, “June”']);
   // and a few words put for a few others are one change, whatever they say
   assert.deepEqual(read('15 May 2018', '07 March 2019'), ['Reworded [number]']);
+});
+
+test('a sentence or a paragraph added or taken out whole is flagged for its words, as inside a sentence', () => {
+  // A deleted clause had no flag while deleting only its "not" had one, so "Meaning only" hid the deleted clause.
+  const lease = 'The rent is due monthly. The tenant shall not sublet the flat. Keys are kept by the agent.';
+  assert.deepEqual(read(lease, lease.replace(' not', '')), ['Removed [polarity]']);
+  assert.deepEqual(read(lease, lease.replace(' The tenant shall not sublet the flat.', '')), ['Sentence removed [polarity, modal]']);
+  assert.deepEqual(read(lease, lease.replace('monthly.', 'monthly. The landlord may enter at any time without notice.')), ['Sentence added [polarity, modal, scope]']);
+  const M = E.compare('Intro.\n\nThe tenant pays £200 towards moving costs.\n\nEnd.\n', 'Intro.\n\nEnd.\n', {}), h = M.hunks[M.order[0]];
+  assert.deepEqual([label(h), h.tier, h.finfo[0][1]], ['Paragraph removed [number]', 'meaning', 'Removed “£200”']);
+  // a sentence with no word that calls for a flag has none, as anywhere else
+  assert.deepEqual(read(lease, lease.replace(' Keys are kept by the agent.', '')), ['Sentence removed']);
+  assert.equal(acceptAll(M), 'Intro.\n\nEnd.\n'); assert.equal(rejectAll(M), 'Intro.\n\nThe tenant pays £200 towards moving costs.\n\nEnd.\n');
 });
 
 test('the row of a table is one line, and each of its cells a change of its own', () => {
@@ -842,8 +887,9 @@ test('the row of a table is one line, and each of its cells a change of its own'
     rows([head, old, ['Washed Rind No. 4', '4', '96', '10', 'B'], tomme, ['Limestone Brie', '5', '87', '6', 'B−'], ['Net', '12,694.50', '9,558.00', '−24.7%']]) + '\n',
     rows([head, old, tomme, ['Washed Rind No. 4', '4', '96', '12', 'B+'], ['Net', '12,730.50', '9,824.00', '−22.8%']]) + '\n', {});
   // a row that moved and a row that went: the figures of the one are not read into the other
-  assert.deepEqual(labels(M), ['Paragraph moved & edited', 'Paragraph removed', 'Reworded [number]', 'Punctuation added [polarity]', 'Reworded [number]', 'Reworded [number]', 'Reworded [number]']);
-  assert.deepEqual(M.order.flatMap(id => M.hunks[id].finfo.map(f => f[1])), ['“10” → “12”', 'Added “B+”', '“12,694.50” → “12,730.50”', '“9,558.00” → “9,824.00”', '“−24.7%” → “−22.8%”']);
+  assert.deepEqual(labels(M), ['Paragraph moved & edited', 'Paragraph removed [polarity, number, name]', 'Reworded [number]', 'Punctuation added [polarity]', 'Reworded [number]', 'Reworded [number]', 'Reworded [number]']);
+  // (the row that went is flagged for its own grade, figures and name)
+  assert.deepEqual(M.order.flatMap(id => M.hunks[id].finfo.map(f => f[1])), ['Removed “B−”', 'Removed “5”, “87”, “6”', 'Removed “Limestone”, “Brie”', '“10” → “12”', 'Added “B+”', '“12,694.50” → “12,730.50”', '“9,558.00” → “9,824.00”', '“−24.7%” → “−22.8%”']);
   // the first word of a cell is like the first word of a line: no name for its capital
   assert.deepEqual(read('Electricity | 3,900.00 | Old meter', 'Electricity | 3,900.00 | Misting array'), ['Reworded']);
   assert.deepEqual(flagsOf('Cheddar | Old Chandler | 118', 'Cheddar | Old Miller | 118'), ['name: “Chandler” → “Miller”']);
@@ -990,7 +1036,7 @@ test('paragraphs taken out and unrelated ones put in come as two blocks, not one
   const out = ['The charter was amended in 1923 to admit women.', 'Members pay their dues before the spring meeting.', 'The cellar is inspected by the warden each month.'];
   const put = ['Extend the misting array to Chambers 6 and 7.', 'Order two hundred oak shelves from the joiner.', 'A new hygrometer goes into every ripening room.'];
   const a = P([ends[0], ...out, ends[1]]), b = P([ends[0], ...put, ends[1]]), M = E.compare(a, b, {});
-  assert.deepEqual(labels(M), ['Paragraph removed', 'Paragraph removed', 'Paragraph removed', 'Paragraph added', 'Paragraph added', 'Paragraph added']);
+  assert.deepEqual(labels(M), ['Paragraph removed [number]', 'Paragraph removed', 'Paragraph removed [scope]', 'Paragraph added [number, name]', 'Paragraph added [number]', 'Paragraph added [scope]']);
   assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
   // each is still decided by itself: the second paragraph kept, the second new one taken
   assert.equal(E.merge(M, h => h === M.hunks[M.order[4]], false), P([ends[0], ...out, put[1], ends[1]]));
@@ -1000,7 +1046,7 @@ test('paragraphs taken out and unrelated ones put in come as two blocks, not one
   // and the heading of a section that moved goes with it, also beside a paragraph that was replaced
   const pay = 'We pay monthly, on the last working day of the month.', notice = 'Either party may end this agreement by giving thirty days of notice.';
   const R = E.compare(P(['Scope', 'Payment', pay, 'Notice', notice, out[0], ends[1]]), P(['Scope', 'Notice', notice, 'Payment', pay, put[0], ends[1]]), {});
-  assert.deepEqual(R.order.map(id => label(R.hunks[id]) + ': ' + (E.textOf(R.B, R.hunks[id].b, 0) || E.textOf(R.A, R.hunks[id].a, 0))), ['Paragraph moved: Payment ¶ ' + pay, 'Paragraph removed: ' + out[0], 'Paragraph added: ' + put[0]]);
+  assert.deepEqual(R.order.map(id => label(R.hunks[id]) + ': ' + (E.textOf(R.B, R.hunks[id].b, 0) || E.textOf(R.A, R.hunks[id].a, 0))), ['Paragraph moved: Payment ¶ ' + pay, 'Paragraph removed [number]: ' + out[0], 'Paragraph added [number, name]: ' + put[0]]);
 });
 
 /* ---------- found by a stress test of 1.0.6 ---------- */
@@ -1405,7 +1451,8 @@ test('a line break its writer put inside a paragraph is drawn as one, inline and
 test('a line in small letters after a short one is no hard wrapping: "test123" typed under the title of the example', () => {
   const B = EX_A.replace('The Lighthouse Proposal\n\n', 'The Lighthouse Proposal\ntest123\n'), M = E.compare(EX_A, B, {});
   // (read as wrapped, the title was "removed" and "The Lighthouse Proposal test123" added, flagged as names and a number)
-  assert.deepEqual(M.order.map(id => label(M.hunks[id])), ['Paragraphs merged', 'Sentence added']);
+  // (a line added whole is flagged for its words, as "test123" is anywhere: it holds a figure)
+  assert.deepEqual(M.order.map(id => label(M.hunks[id])), ['Paragraphs merged', 'Sentence added [number]']);
   const acc = allDecided(M, 'acc');
   assert.deepEqual(acc.slice(0, 2), ['The Lighthouse Proposal', 'test123']);
   assert.match(acc[2], /^In 2019, /);

@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.0.8: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.0.9: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-YRTs9kz/6Kn94DOaIepG+pe7pWuJI+Ua4n2/xstibQU='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KFTj5FbtMWGeFnDebyh5IWXDtpjZxcDzxPeX5OyCd5s='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -568,7 +568,7 @@ input[type=range]{accent-color:var(--accent);width:150px}
 <div class="app" id="app">
   <header class="top">
     <button class="brand" id="brand" title="Diffy"><i data-icon="mark"></i>Diffy</button>
-    <div class="top-mid" id="topMid"></div>
+    <div class="top-mid" id="topMid" translate="no"></div>
     <div class="top-right">
       <button class="pill" id="privBtn" title="What Diffy does with your text" aria-expanded="false" aria-haspopup="dialog"><i data-icon="lock"></i><span>Offline &amp; private</span></button>
       <button class="icon-btn" id="themeBtn" title="Theme" aria-label="Theme"><i data-icon="sun"></i></button>
@@ -586,28 +586,28 @@ input[type=range]{accent-color:var(--accent);width:150px}
         <div class="in-card" id="cardA" data-side="a">
           <div class="in-head">
             <span class="side-label"><span class="side-dot a"></span>Original</span>
-            <span class="fname" id="nameA"></span>
+            <span class="fname" id="nameA" translate="no"></span>
             <div class="in-tools">
               <button class="icon-btn" data-act="open" title="Open a file as the original" aria-label="Open a file as the original"><i data-icon="file"></i></button>
               <button class="icon-btn" data-act="paste" title="Paste into the original" aria-label="Paste into the original"><i data-icon="clipboard"></i></button>
               <button class="icon-btn" data-act="clear" title="Clear the original" aria-label="Clear the original"><i data-icon="x"></i></button>
             </div>
           </div>
-          <textarea id="ta" dir="auto" spellcheck="false" placeholder="Paste the original text, or drop a file here…" aria-label="Original text"></textarea>
+          <textarea id="ta" dir="auto" spellcheck="false" autocomplete="off" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" data-lt-active="false" placeholder="Paste the original text, or drop a file here…" aria-label="Original text"></textarea>
           <div class="in-foot"><span id="countA"></span><span id="paraA"></span></div>
         </div>
         <button class="swap" id="swapBtn" title="Swap original and revised" aria-label="Swap original and revised"><i data-icon="swap"></i></button>
         <div class="in-card" id="cardB" data-side="b">
           <div class="in-head">
             <span class="side-label"><span class="side-dot b"></span>Revised</span>
-            <span class="fname" id="nameB"></span>
+            <span class="fname" id="nameB" translate="no"></span>
             <div class="in-tools">
               <button class="icon-btn" data-act="open" title="Open a file as the revised text" aria-label="Open a file as the revised text"><i data-icon="file"></i></button>
               <button class="icon-btn" data-act="paste" title="Paste into the revised text" aria-label="Paste into the revised text"><i data-icon="clipboard"></i></button>
               <button class="icon-btn" data-act="clear" title="Clear the revised text" aria-label="Clear the revised text"><i data-icon="x"></i></button>
             </div>
           </div>
-          <textarea id="tb" dir="auto" spellcheck="false" placeholder="Paste the revised text, or drop a file here…" aria-label="Revised text"></textarea>
+          <textarea id="tb" dir="auto" spellcheck="false" autocomplete="off" data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false" data-lt-active="false" placeholder="Paste the revised text, or drop a file here…" aria-label="Revised text"></textarea>
           <div class="in-foot"><span id="countB"></span><span id="paraB"></span></div>
         </div>
       </div>
@@ -647,7 +647,7 @@ input[type=range]{accent-color:var(--accent);width:150px}
           <button class="btn sm" id="copyFinal"><i data-icon="copy"></i>Copy</button>
           <button class="btn sm" id="dlFinal"><i data-icon="download"></i><span id="dlLbl">Download</span></button>
         </div>
-        <div class="dscroll" id="dscroll" tabindex="0" role="region" aria-label="Compared text"><div class="doc" id="doc"></div></div>
+        <div class="dscroll" id="dscroll" tabindex="0" role="region" aria-label="Compared text" translate="no"><div class="doc" id="doc"></div></div>
         <div class="minimap" id="minimap" aria-hidden="true"></div>
       </div>
       <div class="sheet-scrim" id="sheetScrim"></div>
@@ -656,7 +656,7 @@ input[type=range]{accent-color:var(--accent);width:150px}
         <div class="summary" id="summary"></div>
         <div id="sumExtra"></div>
         <div class="ptabs" id="ptabs" role="tablist" aria-label="Review panel"><button data-tab="changes" class="on" role="tab" id="tabChanges" aria-controls="pChanges" aria-selected="true">Changes</button><button data-tab="insights" role="tab" id="tabInsights" aria-controls="pInsights" aria-selected="false" tabindex="-1">Insights</button></div>
-        <div class="pbody" id="pChanges" role="tabpanel" aria-labelledby="tabChanges"><div class="filters" id="filters"></div><div class="clist" id="clist"></div></div>
+        <div class="pbody" id="pChanges" role="tabpanel" aria-labelledby="tabChanges"><div class="filters" id="filters"></div><div class="clist" id="clist" translate="no"></div></div>
         <div class="pbody" id="pInsights" role="tabpanel" aria-labelledby="tabInsights" hidden></div>
         <div class="pfoot">
           <button class="btn sm" id="accAll" title="Accept every change currently shown" data-key="Shift+A"><i data-icon="check"></i>Accept shown</button>
@@ -667,8 +667,8 @@ input[type=range]{accent-color:var(--accent);width:150px}
     </section>
   </main>
 </div>
-<div class="hcard" id="hcard" role="group" aria-label="Change details" hidden></div>
-<div class="toasts" id="toasts"></div>
+<div class="hcard" id="hcard" role="group" aria-label="Change details" translate="no" hidden></div>
+<div class="toasts" id="toasts" translate="no"></div>
 <div class="dropzone" id="dropzone" hidden>
   <div class="dz-half" data-side="a"><b><span class="side-dot a"></span>Original</b>Drop the file here to load it as the original</div>
   <div class="dz-half" data-side="b"><b><span class="side-dot b"></span>Revised</b>Drop the file here to load it as the revised text</div>
@@ -2132,7 +2132,8 @@ function datesOf(D, idx, other) {
     ks.forEach((k, p) => {
       k = dayOf(k) || k; // ("Fridays" → "Thursdays")
       const txt = parts.length === ks.length ? parts[p] : t.t;
-      if (!isDateWord(k)) { const w = other && dateWord(k); if (!w || !other.has(w)) return; k = w; }
+      // (a slip is looked for only when the other side names a day or a month: a sentence added whole names none)
+      if (!isDateWord(k)) { const w = other && other.size && dateWord(k); if (!w || !other.has(w)) return; k = w; }
       const day = DAYS.has(k) ? k : DAY_ABBR[k] && /^\p{Lu}/u.test(txt) && (ks.some((w, q) => q !== p && isDateWord(w)) || nearDate(D, t)) ? DAY_ABBR[k] : '';
       // (i: the token, which is then no name)
       if (day) out.push({ key: 'd:' + day, text: t.t, i: t.i });
@@ -2408,6 +2409,10 @@ function inflected(a, b) {
   if ((x === '' && y === 'e') || (x === 'e' && y === '')) return false; // car/care, plan/plane: different words
   return (x === '' || SUFFIX.has(x)) && (y === '' || SUFFIX.has(y));
 }
+// a word's key with every power or index after a figure kept apart from it: "10⁶" → "10^6", "10₂" → "10_2" (the hidden
+// characters inside the word go first, as for its key: one between "10" and "⁶" doesn't make the "⁶" another number)
+const RE_POW = /(\p{Nd})([²³¹⁰⁴-⁾]+|[₀-₎]+)/gu;
+const powKey = t => looseKey(t.t.replace(RE_INWORD, '').replace(RE_POW, (m, d, p) => d + (p.charCodeAt(0) >= 0x2080 ? '_' : '^') + p), t.kind);
 function classifyMod(h, a, b) {
   if (a.kind === K_M) { h.cat = 'format'; h.sub = 'Markup style'; return; }
   // two symbols that compare as equal are the same mark set differently ("--" and "—"): typography, never spelling
@@ -2416,6 +2421,9 @@ function classifyMod(h, a, b) {
   // changed ("today" → "to[zero-width space]day", "Today" → "to[zero-width space]day")
   const x = normTypo(a.t.replace(RE_INWORD, '').normalize('NFKC')), y = normTypo(b.t.replace(RE_INWORD, '').normalize('NFKC')), hn = hiddenNote([a], [b]);
   if (hn) addFlag(h, 'lookalike', hn);
+  // a raised or lowered figure after a figure is a power or an index: "10⁶" and "106" are one word to compare, but
+  // not one number ("m²" → "m2" is the same unit)
+  if (powKey(a) !== powKey(b)) { h.cat = 'reword'; addFlag(h, 'number', qt(a.t) + ' → ' + qt(b.t)); return; }
   if (x === y) { h.cat = 'typo'; h.sub = hn ? 'Hidden character ' + (a.t.search(RE_INWORD) < 0 ? 'added' : b.t.search(RE_INWORD) < 0 ? 'removed' : 'changed') : /["'‘-‟«»]/.test(a.t + b.t) ? 'Quote style' : /[-‐-―−]/.test(a.t + b.t) ? 'Dash style' : 'Typography'; }
   else if (x.toLowerCase() === y.toLowerCase()) { h.cat = 'case'; h.sub = 'Capitalization'; }
   else {
@@ -2767,7 +2775,6 @@ function classifyAll(A, B, hunks) {
         const few = (D, l) => { let w = 0; for (const t of l) if (isWord(D.toks[t]) && ++w > 3) return false; return true; };
         if (few(A, h.a) && few(B, h.b)) h.cat = 'reword';
         else { h.cat = 'rewrite'; h.sub = h.ua.length + h.ub.length > 2 ? 'Passage rewritten' : 'Sentence rewritten'; }
-        computeFlags(h, h.a, h.b);
       } else if (ca) {
         h.cat = 'removed';
         const pp = h.a.some(t => A.toks[t].kind === K_PB) || coversPara(A, h.a);
@@ -2777,6 +2784,9 @@ function classifyAll(A, B, hunks) {
         const pp = h.b.some(t => B.toks[t].kind === K_PB) || coversPara(B, h.b);
         h.sub = pp ? 'Paragraph added' : ns(h.ub) + ' added';
       }
+      // a sentence added or taken out whole is flagged as the same words are inside a sentence: a clause deleted with
+      // its "shall not" is a negation removed, and "Meaning only" shows nothing else
+      computeFlags(h, h.a, h.b);
       h.unit = true;
     }
     if (!h.sub) h.sub = CATS[h.cat].label;
@@ -3428,7 +3438,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.0.8', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.0.9', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3787,8 +3797,9 @@ function renderDoc() {
   } else {
     if (!M.order.length) html += banner('No differences. The two texts are identical.');
     else if (!st.vis.length) {
+      // (the tick says the wording is the same: hidden changes of anything else are no all-clear)
       const minor = M.order.every(id => unseen(M.hunks[id]));
-      html += banner((minor ? 'Same wording. ' + pl(M.order.length, 'spacing or typography change') + (M.order.length === 1 ? ' is' : ' are') : 'No visible changes. ' + pl(M.order.length, 'change') + (M.order.length === 1 ? ' is' : ' are')) + ' hidden by the current filters. <button class="link" data-showall>Show ' + (M.order.length === 1 ? 'it' : 'them') + '</button>');
+      html += banner((minor ? 'Same wording. ' + pl(M.order.length, 'spacing or typography change') + (M.order.length === 1 ? ' is' : ' are') : 'No visible changes. ' + pl(M.order.length, 'change') + (M.order.length === 1 ? ' is' : ' are')) + ' hidden by the current filters. <button class="link" data-showall>Show ' + (M.order.length === 1 ? 'it' : 'them') + '</button>', !minor);
     }
     if (S.view === 'split') {
       const sa = M.stats.wordsA, sb = M.stats.wordsB;
@@ -4546,7 +4557,7 @@ function exportRedline() {
     '.rl{max-width:var(--measure);margin:0 auto 28px;font:13px/1.6 var(--sans);color:var(--tx-3)}.rl h1{font:400 26px/1.2 var(--serif);color:var(--tx);margin:0 0 6px}.rl .lg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px}';
   const legend = '<div class="lg"><span><span class="h"><del class="d">deleted</del></span></span><span><span class="h"><ins class="i">inserted</ins></span></span><span><span class="h mv"><ins class="i md">moved</ins></span></span><span><span class="h fl h0">flagged: may change the meaning</span></span><span><span class="h acc"><ins class="i">accepted</ins></span></span><span><span class="h rej"><del class="d">rejected</del></span></span></div>';
   const head = '<div class="rl"><h1>' + esc(st.names.a || 'Original') + ' → ' + esc(st.names.b || 'Revised') + '</h1>' + pl(n, 'change') + ' · ' + pct(M) + ' similar · +' + s.added + ' / −' + s.removed + ' words · exported ' + esc(new Date().toLocaleString()) + ' from Diffy ' + VERSION + legend + '</div>';
-  const html = '<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Redline — ' + esc(baseName()) + '</title><style>' + page + '</style></head><body><div class="doc">' + head + E.renderUnified(M, o) + '</div></body></html>';
+  const html = '<!doctype html><html lang="en" data-theme="light" translate="no"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Redline — ' + esc(baseName()) + '</title><style>' + page + '</style></head><body><div class="doc">' + head + E.renderUnified(M, o) + '</div></body></html>';
   download(baseName() + '-redline.html', html, 'text/html;charset=utf-8');
 }
 function exportCritic() {
@@ -4712,6 +4723,7 @@ function openPriv() {
     '<li><b>No update checks.</b> Diffy can’t reach the internet, so it can’t look for a newer version either. Help (?) shows the version you have and where to look.</li>' +
     // only when Diffy is being used from a website; the address is plain text to copy, like every address in Diffy
     (ONLINE ? '<li><b>Keep your own copy.</b> You are using Diffy online. It is made to be downloaded once and kept: get the file at <code>' + SOURCE + '/releases</code> and open it from your own computer. A copy on your own disk is one nobody else can change.</li>' : '') +
+    '<li><b>Extensions are the exception.</b> A browser extension you allow on every site can read any page, this one too. Diffy asks writing assistants and translators to leave your texts alone, but can’t make them. For a sensitive text, use a private window, where browsers keep extensions out unless you let them in.</li>' +
     '<li><b>Check it yourself:</b> open your browser’s DevTools, go to the Network tab and compare away. Nothing new shows up.</li></ul>';
   document.body.appendChild(p); st.priv = p; $('#privBtn').setAttribute('aria-expanded', 'true');
 }
