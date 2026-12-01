@@ -2,6 +2,14 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.0.10
+
+Three fixes: deleting all of a box's text tells you what happened to your decisions, Ctrl+Z in the box brings them back, and an emoji with a second skin tone is flagged again.
+
+- **Deleting all of a box's text tells you what happened to your decisions.** If you selected all of a text and pressed Delete, or cut it, your accept and reject decisions were cleared, but the message that says so, with its Undo button, vanished at once. Now the message stays, and its Undo button brings back the text and every decision.
+- **Ctrl+Z in a text box brings your decisions back too.** Replacing or deleting all of a box's text clears your decisions, since they were made on the old text. Pressing Ctrl+Z with the cursor still in the box brought back the text, but not the decisions: they stayed lost unless you pressed the message's Undo button, or Ctrl+Z outside the boxes. Now, when Ctrl+Z in the box brings back the texts your decisions were made on, they come back too, and a message says so. Redo in the box (Ctrl+Y) clears them again, with the same message and Undo button as before.
+- **A second skin tone is part of its emoji.** A thumbs-up given a second skin tone was read as a punctuation mark, with no flag, so "Meaning only" hid the change. It is a changed emoji again, flagged under Tone, as before 1.0.7.
+
 ## 1.0.9
 
 A clause taken out whole is flagged like any other edit, and the browser is asked not to remember your texts.

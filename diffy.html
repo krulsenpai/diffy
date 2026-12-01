@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.0.9: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.0.10: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KFTj5FbtMWGeFnDebyh5IWXDtpjZxcDzxPeX5OyCd5s='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CN6DVa48klLkaVur8GBKwvzKCifKSCzrxKBlmm6XV/g='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -865,11 +865,12 @@ function lemma(w) { return IRR[w] || stem(w); }
 
 /* ---------- tokenizer ---------- */
 // an emoji, whole: a flag, a keycap, or pictures joined into one (a family), each picture with at most one mark that
-// asks for it in colour or in plain text and one skin tone (a run of such marks after it is invisible, and can carry
-// hidden data, so the rest stay hidden characters). The flags of England, Scotland and Wales are a black flag followed by
+// asks for it in colour or in plain text (a run of such marks after it is invisible, and can carry hidden data, so the
+// rest stay hidden characters) and its skin tones (a skin tone is seen, so a second one is part of the picture too, and
+// changing it changes the emoji). The flags of England, Scotland and Wales are a black flag followed by
 // invisible "tag" letters (gbeng, gbsct, gbwls); any other run of tag letters stays a row of hidden characters, since
 // it can spell words nobody sees.
-const EMOJI = String.raw`\p{RI}\p{RI}|[#*0-9]\uFE0F?\u20E3|\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}|\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{EMod}?(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{EMod}?)*`;
+const EMOJI = String.raw`\p{RI}\p{RI}|[#*0-9]\uFE0F?\u20E3|\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}|\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{EMod}*(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{EMod}*)*`;
 // Every alternative is linear: bounded quantifiers mean a run of "+" or "." can't make the email or URL pattern rescan the text.
 // groups: 1 URL, 2 email, 3 emoji (whole ZWJ / skin-tone / flag sequences), 4 number, 5 word, 6 whitespace, 7 anything else
 // (a degree sign with its C or F is a word, the unit of the figure before it: "4 °C" → "4 °F" is a changed amount)
@@ -3438,7 +3439,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.0.9', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.0.10', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3634,6 +3635,28 @@ function typedOver(side, was, what) {
   const snap = Object.assign(snapshot(), { [side]: was }), step = startOver(snap);
   if (snap.dec.size) replaced(snap, what + ' the ' + (side === 'a' ? 'original' : 'revised text') + '.', side, step);
 }
+// A box tells boxEdit of each edit before it is made (e: its beforeinput event) and after (no e). The edit replaces the
+// whole text when all of it was selected before, or when it leaves the box empty, and then Diffy starts over, once.
+// Select all and press Delete is both: a second start took away the message of the first, the only word that the
+// decisions were cleared. The box's own undo and redo (Ctrl+Z and Ctrl+Y with the cursor in a box) are known by the
+// texts they leave, never by what was selected (an undo selects the text it brings back): when the boxes hold again the
+// texts of the last fresh start, with the same settings, that start is undone and its decisions come back, as with
+// Ctrl+Z outside the boxes; when they hold again the texts it left, once undone, Diffy starts over again. The boxes keep
+// the texts the browser put there, so that its undo and redo go on working.
+// boxBefore: what each box held before the edit, or null once the edit has started over.
+const boxBefore = { a: '', b: '' };
+function boxEdit(side, area, e) {
+  if (e) {
+    const was = boxBefore[side] = area.value;
+    if (!/^history/.test(e.inputType) && was.trim() && area.selectionStart === 0 && area.selectionEnd === was.length) { typedOver(side, was, /^delete/.test(e.inputType) ? 'Cleared' : 'Replaced'); boxBefore[side] = null; }
+    return;
+  }
+  const was = boxBefore[side];
+  if (was === null) return;
+  const holds = u => !!(u && u.state) && u.state.a === ta.value && u.state.b === tb.value && sameOpts(u.state.opt, engineOpts());
+  if (holds(st.undo[st.undo.length - 1])) undo({ [side]: was });
+  else if (was.trim() && (!area.value.trim() || holds(st.redo[st.redo.length - 1]))) typedOver(side, was, area.value.trim() ? 'Replaced' : 'Cleared');
+}
 // and so is the other box's text: Swap starts over
 function swapTexts() {
   const snap = snapshot();
@@ -3642,9 +3665,11 @@ function swapTexts() {
   const step = startOver(snap); st.version++; updateCounts(); updateLive();
   if (snap.dec.size) replaced(snap, 'Swapped.', '', step);
 }
-// puts a state back (see snapshot) and shows it
-function putState(s) {
-  ta.value = s.a; tb.value = s.b; st.names = s.names; st.loaded = s.loaded;
+// puts a state back (see snapshot) and shows it. kept: the boxes hold its texts already, and are left alone (a text set
+// in a box ends the browser's own undo and redo there)
+function putState(s, kept) {
+  if (!kept) { ta.value = s.a; tb.value = s.b; }
+  st.names = s.names; st.loaded = s.loaded;
   Object.assign(S, s.opt); save();
   st.M = s.M; st.dec = s.dec; st.undo = s.undo; st.redo = s.redo; st.cur = -1; st.version++;
   if (st.modal && st.modal.querySelector('[data-set]')) syncSettings(st.modal); // (an open Settings dialog shows the settings put back)
@@ -4156,10 +4181,17 @@ function afterDecide(ids) {
   if (st.vis.some(id => !st.dec.has(id))) dropToast('done'); // "Every shown change is reviewed" is no longer true
   if (!card.hidden) fillCard(st.card.id);
 }
-function undo() {
+function undo(texts) {
   const u = st.undo.pop(); if (!u) { toast('Nothing to undo.'); return; }
-  // a fresh start: the state before it comes back, and the state after it waits to be redone
-  if (u.state) { const now = snapshot(); dropToast('text'); putState(Object.assign({}, u.state, { redo: [{ state: now }] })); toast('Undone.' + (u.state.dec.size ? ' ' + yourDec(u.state.dec.size, 'back') : ''), { key: 'undo' }); return; }
+  // a fresh start: the state before it comes back, and the state after it waits to be redone. (texts, by side: what a box
+  // held before its own undo put back the texts of the state before, which stay as they are: see boxEdit. That undo shows
+  // itself, so then the message is only for decisions that come back.)
+  if (u.state) {
+    const now = Object.assign(snapshot(), texts), n = u.state.dec.size;
+    dropToast('text'); putState(Object.assign({}, u.state, { redo: [{ state: now }] }), !!texts);
+    if (n || !texts) toast('Undone.' + (n ? ' ' + yourDec(n, 'back') : ''), { key: 'undo' });
+    return;
+  }
   u.ids.forEach((id, i) => u.before[i] ? st.dec.set(id, u.before[i]) : st.dec.delete(id));
   st.redo.push(u); afterDecide(u.ids); toast('Undone.', { key: 'undo' });
 }
@@ -4751,15 +4783,11 @@ function loadExample() {
 
 /* ---------- wiring ---------- */
 function wire() {
-  // The whole text of a box typed over, or deleted, is another text: Diffy starts over (see typedOver). was: what the
-  // box held before the latest input.
+  // the whole text of a box typed over, or deleted, is another text: Diffy starts over, and follows the box's own undo
+  // and redo (see boxEdit)
   for (const [side, area] of [['a', ta], ['b', tb]]) {
-    let was = '';
-    area.addEventListener('beforeinput', e => {
-      was = area.value;
-      if (was.trim() && area.selectionStart === 0 && area.selectionEnd === was.length) typedOver(side, was, /^delete/.test(e.inputType) ? 'Cleared' : 'Replaced');
-    });
-    area.addEventListener('input', () => { if (was.trim() && !area.value.trim()) typedOver(side, was, 'Cleared'); textChanged(); });
+    area.addEventListener('beforeinput', e => boxEdit(side, area, e));
+    area.addEventListener('input', () => { boxEdit(side, area, null); textChanged(); });
   }
   $('#compareBtn').addEventListener('click', compareNow);
   $('#exampleBtn').addEventListener('click', loadExample);
@@ -4979,7 +5007,7 @@ function wire() {
       return;
     }
     // Undo and Redo work on both screens and in Settings, where a fresh start can begin; not in a text box, which has
-    // its own, nor behind another dialog
+    // its own (Diffy follows it: see boxEdit), nor behind another dialog
     if (mod && !typing && /^[zy]$/i.test(e.key) && (!st.modal || st.modal.querySelector('[data-set]'))) { e.preventDefault(); /y/i.test(e.key) || e.shiftKey ? redo() : undo(); return; }
     if (st.modal) return; // nothing else acts behind an open dialog, Compare included
     if (mod && e.key === 'Enter') { e.preventDefault(); compareNow(); return; }

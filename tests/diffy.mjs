@@ -97,12 +97,13 @@ export function random(seed) {
 }
 
 // How decisions carry from one comparison to the next (the texts edited, Undo, Clear decisions), and how Diffy starts
-// over (another text in a box, a comparison setting switched, Swap) with a message whose Undo puts everything back: the
-// interface's own functions for it, cut out of the script by name and run on the real engine, with the page left out.
-// They are cut when decisions() is first called, and a name the script doesn't have is left out, so this module also
-// loads with an older diffy.html (and the tests of what that one lacks fail there).
-const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'swapTexts', 'putState', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo'];
-const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'swapTexts', 'onSetting'];
+// over (another text in a box, the whole text of a box typed over or deleted, a comparison setting switched, Swap) with a
+// message whose Undo puts everything back: the interface's own functions for it, cut out of the script by name and run
+// on the real engine, with the page left out. They are cut when decisions() is first called, and a name the script
+// doesn't have is left out, so this module also loads with an older diffy.html (and the tests of what that one lacks
+// fail there).
+const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'boxEdit', 'swapTexts', 'putState', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo'];
+const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'swapTexts', 'onSetting'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);
   if (!m) return '';
@@ -121,15 +122,18 @@ function cutOut(name) {
 }
 let make = null;
 // A fresh set of decisions: S holds the settings (the app's own defaults to begin with), set(a, b) puts texts in the
-// boxes as typing would, the messages Diffy would show are collected in toasts, and pressUndo() presses the Undo button
-// of the last one that had one.
+// boxes as typing would, every message Diffy shows is collected in toasts and the ones still on screen in onScreen (as
+// the page has them: a message goes when another of its kind comes, or when Diffy takes it away, and three at most
+// stay), and pressUndo() presses the Undo button of the last one that had one.
 export function decisions() {
-  make ??= new Function('E', 'env', 'const { st, S, ta, tb } = env, noop = () => {}, afterDecide = noop, updateCounts = noop, updateLive = noop, save = noop, dropToast = noop;\n' +
-    'const toast = (m, o) => { env.toasts.push(m); if (o && o.action === "Undo") env.undoButton = o.run; };\n' + DECISION_PARTS.map(cutOut).join('\n') +
+  make ??= new Function('E', 'env', 'const { st, S, ta, tb } = env, noop = () => {}, afterDecide = noop, updateCounts = noop, updateLive = noop, save = noop;\n' +
+    'const dropToast = key => { for (let i = env.onScreen.length - 1; i >= 0; i--) if (env.onScreen[i].key === key) env.onScreen.splice(i, 1); };\n' +
+    'const toast = (m, o = {}) => { const key = o.key || (o.error ? "error" : o.action ? "action" : "info"); dropToast(key); env.onScreen.push({ m, key }); if (env.onScreen.length > 3) env.onScreen.shift();\n' +
+    '  env.toasts.push(m); if (o.action === "Undo") env.undoButton = o.run; };\n' + DECISION_PARTS.map(cutOut).join('\n') +
     '\nObject.assign(S, JSON.parse(JSON.stringify(DEF)));\nreturn { ' + CALLED.map(n => n + ': typeof ' + n + ' === "function" ? ' + n + ' : undefined').join(', ') + ' };');
   const env = {
     st: { version: 1, M: null, dec: new Map(), undo: [], redo: [], cur: -1, listLimit: 400, screen: 'compose', names: { a: '', b: '' }, loaded: { a: '', b: '' } },
-    S: {}, ta: { value: '' }, tb: { value: '' }, toasts: [], undoButton: null,
+    S: {}, ta: { value: '' }, tb: { value: '' }, toasts: [], onScreen: [], undoButton: null,
   };
   return Object.assign(make(Engine, env), env, { set(a, b) { env.ta.value = a; env.tb.value = b; env.st.version++; }, pressUndo() { env.undoButton(); } });
 }

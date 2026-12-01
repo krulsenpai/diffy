@@ -1283,6 +1283,17 @@ test('a run of invisible marks after an emoji is reported as hidden characters',
   assert.equal(hidden(thumb, thumb + FE0F), 0);
 });
 
+test('a second skin tone after an emoji is part of it, so changing it is a flagged emoji change', () => {
+  // (1.0.7 to 1.0.9 read a second skin tone as punctuation, with no flag, which "Meaning only" hid. A skin tone is seen,
+  // so taking any number of them into the emoji hides nothing; the marks nobody sees stay at one, as above.)
+  const thumb = chr(0x1F44D), medium = chr(0x1F3FD), dark = chr(0x1F3FF), pair = (...tones) => chr(0x1F468, 0x1F3FD, 0x200D, 0x1F469, ...tones);
+  assert.deepEqual(read('Thanks ' + thumb + medium + ' a lot.', 'Thanks ' + thumb + medium + medium + ' a lot.'), ['Emoji changed [tone]']);
+  assert.deepEqual(read('Thanks ' + thumb + medium + medium + ' a lot.', 'Thanks ' + thumb + medium + dark + ' a lot.'), ['Emoji changed [tone]']);
+  assert.deepEqual(read('Our ' + pair() + ' went.', 'Our ' + pair(0x1F3FF, 0x1F3FF) + ' went.'), ['Emoji changed [tone]']);
+  // a skin tone standing alone is no emoji, as before
+  assert.deepEqual(read('Thanks a lot.', 'Thanks ' + medium + ' a lot.'), ['Punctuation added']);
+});
+
 /* ---------- decisions, from one comparison to the next ---------- */
 // (the interface's own functions, cut out of diffy.html: see decisions() in tests/diffy.mjs)
 const MOVED = ['The tenant shall pay the rent on the first day of each month.\n\nThe landlord shall keep the building in good repair at all times.\n\nPets are not allowed in the flat without written consent.\n',
@@ -1369,6 +1380,130 @@ test('decisions: a typed edit does not hand a decision to an identical change el
   d.set(a, 'Pay 10 now.\n\nLater pay 12 again.\n'); d.ensureModel();
   assert.deepEqual(decided(d), []);
   assert.equal(d.toasts.at(-1), '1 decision no longer applies: that change is gone or regrouped.');
+});
+
+test('decisions: the whole text of a box deleted or cut starts over once, and the message that says so stays', () => {
+  // Select all and press Delete started over twice, before the edit and after it, and the second start took away the
+  // message of the first: the decisions were cleared with nothing on screen to say so, and its Undo was gone with it.
+  const a = 'The rent is 10 euros a day.\n', b = 'The rent is 12 euros a day.\n';
+  // the box, with all of its text selected (or all but its last line break), told of an edit before it is made and after
+  const edit = (d, kind, after, end) => {
+    Object.assign(d.ta, { selectionStart: 0, selectionEnd: end });
+    d.boxEdit('a', d.ta, { inputType: kind }); d.ta.value = after; d.boxEdit('a', d.ta, null);
+  };
+  for (const [kind, after, what, end] of [['deleteContentBackward', '', 'Cleared', a.length], ['deleteContentForward', '', 'Cleared', a.length], ['deleteByCut', '', 'Cleared', a.length],
+    ['deleteContentBackward', '\n', 'Cleared', a.length - 1], ['insertText', 'x', 'Replaced', a.length], ['insertFromPaste', 'Another text.\n', 'Replaced', a.length]]) {
+    const d = decisions(); d.set(a, b); d.decide([d.ensureModel().order[0]], 'rej');
+    const before = stateOf(d), final = finalOf(d), where = kind + (end < a.length ? ', the last line break left out' : '');
+    edit(d, kind, after, end);
+    assert.deepEqual(d.onScreen.map(t => t.m), [what + ' the original.' + yours(1, 'cleared')], where);
+    // one fresh start, which holds the decision (a second start on top of it would hold none)
+    assert.deepEqual([d.st.dec.size, hist(d.st.undo), d.st.undo[0].state.dec.size], [0, ['a fresh start'], 1], where);
+    // one press of the message's Undo brings the text and the decision back
+    d.pressUndo(); d.ensureModel();
+    assert.deepEqual([stateOf(d), finalOf(d)], [before, final], where);
+  }
+});
+
+// The box's own undo and redo (Ctrl+Z and Ctrl+Y with the cursor in a box) are the browser's. Box a as the browser edits
+// it, as Chromium does: Diffy is told of an edit before it is made, with what is selected then, and after it. An undo
+// puts back the text before an edit and selects what was selected then (all of it, for a text typed over); a redo puts
+// back the text after it.
+const inBox = (d, inputType, sel, value) => {
+  Object.assign(d.ta, { selectionStart: sel[0], selectionEnd: sel[1] });
+  d.boxEdit('a', d.ta, { inputType }); d.ta.value = value; d.boxEdit('a', d.ta, null);
+};
+const RENT = ['The rent is 10 euros a day.\n', 'The rent is 12 euros a day.\n'];
+const rejected = () => { const d = decisions(); d.set(...RENT); d.decide([d.ensureModel().order[0]], 'rej'); return d; };
+const messages = d => d.onScreen.map(t => t.m);
+
+test('decisions: Ctrl+Z in a box typed over brings back the text and the decisions, and Ctrl+Y there clears them again', () => {
+  // The box's own undo brought back the text only: the decisions stayed cleared, and only the message's Undo, or
+  // Ctrl+Z outside the boxes, brought them back.
+  const [a] = RENT, all = [0, a.length], d = rejected(), M = d.st.M, before = stateOf(d), final = finalOf(d);
+  inBox(d, 'insertText', all, 'x'); d.ensureModel(); // select all, type x
+  const after = stateOf(d);
+  assert.deepEqual([d.st.dec.size, messages(d)], [0, ['Replaced the original.' + yours(1, 'cleared')]]);
+  // Ctrl+Z: the browser puts the text back; the decision comes back, on the comparison it was made on
+  inBox(d, 'historyUndo', [1, 1], a);
+  assert.deepEqual([stateOf(d), finalOf(d), d.st.M === M, messages(d)], [before, final, true, ['Undone.' + yours(1, 'back')]]);
+  // Ctrl+Y: the text is typed over again, with the message and its Undo
+  inBox(d, 'historyRedo', all, 'x'); d.ensureModel();
+  assert.deepEqual([stateOf(d), messages(d)], [after, ['Replaced the original.' + yours(1, 'cleared')]]);
+  // and again; after a Ctrl+Y, the message's Undo works as before
+  inBox(d, 'historyUndo', [1, 1], a); d.ensureModel();
+  assert.deepEqual([stateOf(d), finalOf(d)], [before, final]);
+  inBox(d, 'historyRedo', all, 'x'); d.ensureModel(); d.pressUndo(); d.ensureModel();
+  assert.deepEqual([stateOf(d), finalOf(d)], [before, final]);
+});
+
+test('decisions: Ctrl+Z in a box brings back x, then the text and the decisions, after select all, x and Backspace', () => {
+  // two fresh starts, the second with nothing left to clear; Ctrl+Y twice and Ctrl+Z twice again end in the same places
+  const [a] = RENT, all = [0, a.length], d = rejected(), before = stateOf(d), final = finalOf(d);
+  inBox(d, 'insertText', all, 'x'); d.ensureModel(); inBox(d, 'deleteContentBackward', [1, 1], '');
+  assert.equal(d.st.dec.size, 0);
+  inBox(d, 'historyUndo', [0, 0], 'x'); d.ensureModel();
+  assert.deepEqual([d.ta.value, d.st.dec.size, messages(d)], ['x', 0, []]);
+  inBox(d, 'historyUndo', [1, 1], a);
+  assert.deepEqual([stateOf(d), finalOf(d), messages(d)], [before, final, ['Undone.' + yours(1, 'back')]]);
+  inBox(d, 'historyRedo', all, 'x'); d.ensureModel(); inBox(d, 'historyRedo', [1, 1], '');
+  assert.deepEqual([d.ta.value, d.st.dec.size], ['', 0]);
+  inBox(d, 'historyUndo', [0, 0], 'x'); d.ensureModel(); inBox(d, 'historyUndo', [1, 1], a);
+  assert.deepEqual([stateOf(d), finalOf(d)], [before, final]);
+});
+
+test('decisions: Ctrl+Z in a box whose whole text was deleted or cut brings back the text and the decisions', () => {
+  const [a] = RENT;
+  for (const [kind, sel, left] of [['deleteContentBackward', [0, a.length], ''], ['deleteContentForward', [0, a.length], ''], ['deleteByCut', [0, a.length], ''], ['deleteContentBackward', [0, a.length - 1], '\n']]) {
+    const d = rejected(), before = stateOf(d), final = finalOf(d), where = kind + (left ? ', the last line break left out' : '');
+    inBox(d, kind, sel, left);
+    assert.deepEqual([d.st.dec.size, messages(d)], [0, ['Cleared the original.' + yours(1, 'cleared')]], where);
+    inBox(d, 'historyUndo', [0, 0], a);
+    assert.deepEqual([stateOf(d), finalOf(d), messages(d)], [before, final, ['Undone.' + yours(1, 'back')]], where);
+  }
+});
+
+test('decisions: Ctrl+Z in a box is never taken for its text typed over, also with all of the text selected', () => {
+  // A word typed in the box keeps the decision, and so does Ctrl+Z, which takes the word out again, also with all of the
+  // text selected: by hand, or by the undo before it (an undo selects the text it brings back). Diffy took that for the
+  // whole text typed over and cleared the decision.
+  const [a] = RENT, end = a.length - 1, more = a.slice(0, end) + ' Indeed.' + a.slice(end), final = finalOf(rejected());
+  for (const how of ['selected by hand', 'selected by an undo']) {
+    const d = rejected();
+    inBox(d, 'insertText', [end, end], more); d.ensureModel();
+    const typed = stateOf(d);
+    assert.equal(d.st.dec.size, 1, how);
+    if (how === 'selected by an undo') { inBox(d, 'insertText', [0, more.length], 'x'); d.ensureModel(); inBox(d, 'historyUndo', [1, 1], more); assert.deepEqual(stateOf(d), typed, how); }
+    inBox(d, 'historyUndo', [0, more.length], a); d.ensureModel();
+    assert.deepEqual([d.ta.value, d.st.dec.size, hist(d.st.undo).includes('a fresh start'), finalOf(d)], [a, 1, false, final], how);
+    assert.deepEqual(messages(d).filter(m => / cleared\.$/.test(m)), [], how);
+  }
+});
+
+test('decisions: Ctrl+Z in a box brings back no decisions that a comparison setting switched has cleared', () => {
+  // A setting switched starts over with the texts as they are. A word typed and taken out again with the box's own undo
+  // puts back those texts, but not the setting, so nothing comes back; nor when the setting is switched back, which is a
+  // second fresh start on top of the first. Diffy's own Ctrl+Z, outside the boxes, still brings everything back.
+  const [a] = RENT, end = a.length - 1, more = a.slice(0, end) + ' Indeed.' + a.slice(end), d = rejected(), before = stateOf(d), final = finalOf(d);
+  switchTo(d, 'moves', false);
+  for (const how of ['switched', 'switched back']) {
+    if (how === 'switched back') switchTo(d, 'moves', true);
+    inBox(d, 'insertText', [end, end], more); d.ensureModel(); inBox(d, 'historyUndo', [more.length - 1, more.length - 1], a); d.ensureModel();
+    assert.deepEqual([d.ta.value, d.st.dec.size, hist(d.st.undo), messages(d).filter(m => / back\.$/.test(m))], [a, 0, ['a fresh start'], []], how);
+  }
+  d.undo(); d.undo(); d.ensureModel();
+  assert.deepEqual([stateOf(d), finalOf(d)], [before, final]);
+});
+
+test('decisions: the whole text of a box pasted over itself starts over once, and Ctrl+Z and Ctrl+Y outside the box keep it', () => {
+  // The boxes then hold the texts of the fresh start just made: it stays made (it is undone by Ctrl+Z, in the box or
+  // outside it), and the state it left, which Ctrl+Y outside the box puts back, holds the text, not an empty box.
+  const [a] = RENT, d = rejected(), before = stateOf(d);
+  inBox(d, 'insertFromPaste', [0, a.length], a); d.ensureModel();
+  const after = stateOf(d);
+  assert.deepEqual([d.st.dec.size, hist(d.st.undo), messages(d)], [0, ['a fresh start'], ['Replaced the original.' + yours(1, 'cleared')]]);
+  d.undo(); d.ensureModel(); assert.equal(stateOf(d), before);
+  d.redo(); d.ensureModel(); assert.equal(stateOf(d), after);
 });
 
 test('decisions: after a fresh start, Undo or Ctrl+Z puts everything back and Ctrl+Y starts over again, on random edits', () => {
