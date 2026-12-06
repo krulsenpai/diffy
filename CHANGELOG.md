@@ -2,6 +2,15 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.2
+
+Four small fixes to Undo and to the notes around Compare.
+
+- **Ctrl+Z no longer switches a setting back on its own.** With nothing compared yet, bringing back a replaced text with Ctrl+Z, or with the message's Undo, also quietly put a comparison setting such as Paragraphs back to what it was before. Now Ctrl+Z changes a setting only to undo a switch you made.
+- **Diffy uses less memory over a long session.** So that Ctrl+Z could bring an earlier text back, Diffy kept its whole comparison in memory, even when you hadn't decided anything on it, so a tab used for one file after another kept growing. Now it keeps just the texts and compares them again if you go back. Comparisons you made decisions on are still kept whole, as before, and so is the one in place when you switch a comparison setting.
+- **"Press Compare to see what changed." goes away once you press Compare.** After "Try an example", the note stayed on the results screen for a few more seconds. When the example replaces your own texts, its note now just says "Loaded the example.", with the Undo button.
+- **"Large texts: press Compare" no longer shows up beside short texts.** After you compared long documents, loading the example or another short text showed that note in place of what a comparison would find.
+
 ## 1.1.1
 
 "Try an example" puts the example's two drafts in the boxes, so a first look shows where your own texts go. Ctrl+Z brings back a text that the example, a file, a paste or Clear replaced.

@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.1.1: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.1.2: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FuxJukjB10gc7Ro3EPXcLqSAlrQrpazI4E0/1G9bGSU='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-N0EA5gUl55N6xcHVqkRwU0Nluny6D8EqYszY0m459mw='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -3444,7 +3444,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.1.1', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.1.2', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3606,8 +3606,11 @@ function updateLive() {
   const live = $('#live'), a = ta.value, b = tb.value;
   if (!a.trim() && !b.trim()) { live.innerHTML = ''; return; }
   if (!a.trim() || !b.trim()) { live.innerHTML = '<span>' + (!a.trim() ? 'Add the original text to compare.' : 'Add the revised text to compare.') + '</span>'; return; }
-  // after a slow compare, recomputing on every typing pause would stall the keyboard: leave it to the button
-  if (a.length + b.length > LIVE_MAX || (st.M && st.M.version !== st.version && st.M.stats.ms > 150)) { live.innerHTML = '<span>Large texts: press Compare</span>'; return; }
+  // after a slow compare, recomputing on every typing pause would stall the keyboard: leave it to the button. (Texts
+  // shorter than that comparison's are timed by their share of its length: the example, loaded after a long document,
+  // read "Large texts".)
+  const last = st.M, slow = !!last && last.version !== st.version && last.stats.ms * Math.min(1, (a.length + b.length) / (last.A.text.length + last.B.text.length)) > 150;
+  if (a.length + b.length > LIVE_MAX || slow) { live.innerHTML = '<span>Large texts: press Compare</span>'; return; }
   let M;
   try { M = ensureModel(); } catch (e) { console.error(e); live.innerHTML = '<span>Diffy couldn’t compare these texts. Press Compare to see why.</span>'; return; }
   const shown = M.order.filter(id => visible(M.hunks[id])), fl = shown.filter(id => M.hunks[id].flags.length).length, hid = M.order.length - shown.length;
@@ -3615,9 +3618,16 @@ function updateLive() {
   live.innerHTML = '<span><b>' + shown.length + '</b> change' + (shown.length === 1 ? '' : 's') + '</span>' + (fl ? '<span class="lf"><b>' + fl + '</b> flagged</span>' : '') +
     (hid ? '<span>' + hid + ' hidden by filters</span>' : '') + '<span><b>' + pct(M) + '</b> similar</span>';
 }
-// The state a fresh start leaves behind, and Undo puts back: the texts and the comparison settings, the comparison,
-// and the decisions with the steps Ctrl+Z can undo
-const snapshot = () => ({ a: ta.value, b: tb.value, names: Object.assign({}, st.names), loaded: Object.assign({}, st.loaded), opt: engineOpts(), M: st.M, dec: st.dec, undo: st.undo, redo: st.redo });
+// The state a fresh start leaves behind, and Undo puts back: the texts, the decisions with the steps Ctrl+Z can undo,
+// and, where those need them, the comparison and its settings (a decision names a change of that comparison). A setting
+// switched keeps them too, and so does the way back from a state that has them (see onSetting, undo and redo). Without
+// them a state holds the texts, so a tab that opens one file after another doesn't keep every comparison: put back, it
+// leaves the settings as they are (one switched since with nothing compared was no step to undo), and the texts are
+// compared again (see putState).
+function snapshot() {
+  const keep = st.dec.size > 0 || st.undo.concat(st.redo).some(u => !u.state);
+  return { a: ta.value, b: tb.value, names: Object.assign({}, st.names), loaded: Object.assign({}, st.loaded), opt: keep ? engineOpts() : null, M: keep ? st.M : null, dec: st.dec, undo: st.undo, redo: st.redo };
+}
 const yourDec = (n, what) => 'Your ' + pl(n, 'decision') + (n === 1 ? ' is ' : ' are ') + what + '.';
 // A fresh start: the decisions made on the last comparison are cleared, and the start goes into the undo history as one
 // step that holds the state before it (snap), so that Ctrl+Z brings all of it back (see undo). Returns that step, or
@@ -3628,14 +3638,15 @@ function startOver(snap, lost) {
   return st.undo[0] || null;
 }
 // Another text put in a box (a file, a paste, the example, a box cleared) is another document: Diffy starts over, as
-// it does when a comparison setting is switched or the texts are swapped. texts, names: by side, 'a' or 'b'.
-function setTexts(texts, names, msg) {
+// it does when a comparison setting is switched or the texts are swapped. texts, names: by side, 'a' or 'b'. hint: see
+// replaced.
+function setTexts(texts, names, msg, hint) {
   const snap = snapshot(), sides = Object.keys(texts), one = sides.length === 1 ? sides[0] : '';
   for (const side of sides) { setBox(side, texts[side]); st.names[side] = names[side] || ''; st.loaded[side] = names[side] ? texts[side] : ''; }
   // (boxes that hold the same texts again, with nothing decided, start nothing new: the undo history stays as it was)
   const step = snap.dec.size || sides.some(s => (s === 'a' ? ta : tb).value !== snap[s]) ? startOver(snap, lostText(snap, one)) : null;
   st.version++; updateCounts(); updateLive();
-  replaced(snap, msg, one, step);
+  replaced(snap, msg, one, step, hint);
 }
 // The whole text of a box typed over or deleted is another text too (was: what the box held)
 function typedOver(side, was, what) {
@@ -3670,7 +3681,7 @@ function boxEdit(side, area, e) {
   }
   const was = boxBefore[side];
   if (was === null) return;
-  const holds = u => !!(u && u.state) && u.state.a === ta.value && u.state.b === tb.value && sameOpts(u.state.opt, engineOpts());
+  const holds = u => !!(u && u.state) && u.state.a === ta.value && u.state.b === tb.value && (!u.state.opt || sameOpts(u.state.opt, engineOpts()));
   if (holds(st.undo[st.undo.length - 1])) undo({ [side]: was });
   else if (was.trim() && (!area.value.trim() || holds(st.redo[st.redo.length - 1]))) typedOver(side, was, area.value.trim() ? 'Replaced' : 'Cleared');
 }
@@ -3683,12 +3694,15 @@ function swapTexts() {
   if (snap.dec.size) replaced(snap, 'Swapped.', '', step);
 }
 // puts a state back (see snapshot) and shows it. kept: the boxes hold its texts already, and are left alone (a text set
-// in a box ends the browser's own undo and redo there)
+// in a box ends the browser's own undo and redo there). A state without a comparison leaves the last one made: it tells
+// onSetting the settings the texts were last compared with, so a setting switched next is a step, until the texts are
+// compared again.
 function putState(s, kept) {
   if (!kept) { setBox('a', s.a); setBox('b', s.b); }
   st.names = s.names; st.loaded = s.loaded;
-  Object.assign(S, s.opt); save();
-  st.M = s.M; st.dec = s.dec; st.undo = s.undo; st.redo = s.redo; st.cur = -1; st.version++;
+  if (s.opt) { Object.assign(S, s.opt); save(); }
+  if (s.M) st.M = s.M;
+  st.dec = s.dec; st.undo = s.undo; st.redo = s.redo; st.cur = -1; st.version++;
   if (st.modal && st.modal.querySelector('[data-set]')) syncSettings(st.modal); // (an open Settings dialog shows the settings put back)
   if (st.screen !== 'results') { updateCounts(); updateLive(); }
   else if (ta.value.trim() && tb.value.trim()) safely(() => { ensureModel(); renderAll(); });
@@ -3697,11 +3711,15 @@ function putState(s, kept) {
 // whether a text the user had is gone: from the box on that side, or from either (side '')
 const lostText = (snap, side) => side ? !!snap[side].trim() && snap[side] !== (side === 'a' ? ta : tb).value : lostText(snap, 'a') || lostText(snap, 'b');
 // Replacing text, or starting over, never loses anything silently: the message offers Undo, which undoes the fresh
-// start (step: every start with something to lose is one), as Ctrl+Z does
-function replaced(snap, msg, side, step) {
+// start (step: every start with something to lose is one), as Ctrl+Z does. hint: what to do next ("Press Compare to see
+// what changed."), said only in a message without Undo, which Compare takes away (see showResults). A message with Undo
+// stays on the results screen, so it says only what happened.
+function replaced(snap, msg, side, step, hint) {
   const n = snap.dec.size;
   if (n) msg = (msg ? msg + (/[.!?]$/.test(msg) ? ' ' : '. ') : '') + yourDec(n, 'cleared');
-  if (lostText(snap, side) || n) toast(msg, { action: 'Undo', key: 'text', run: () => { if (st.undo[st.undo.length - 1] === step) undo(); } }); else if (msg) toast(msg);
+  if (lostText(snap, side) || n) toast(msg, { action: 'Undo', key: 'text', run: () => { if (st.undo[st.undo.length - 1] === step) undo(); } });
+  else if (hint) toast(msg + ' ' + hint, { key: 'compare' });
+  else if (msg) toast(msg);
 }
 
 /* ---------- comparing ---------- */
@@ -3772,7 +3790,7 @@ function compareNow() {
 }
 function showResults(push = true) {
   closePriv();
-  dropToast('compare'); // a hint from an earlier try, "Paste or open two texts first.", is no longer true
+  dropToast('compare'); // a word to press Compare ("Paste or open two texts first.", the example's) is no longer true
   st.screen = 'results';
   $('#compose').hidden = true; $('#results').hidden = false;
   // Back returns to the texts instead of leaving the app
@@ -4202,9 +4220,10 @@ function undo(texts) {
   const u = st.undo.pop(); if (!u) { toast('Nothing to undo.'); return; }
   // a fresh start: the state before it comes back, and the state after it waits to be redone. (texts, by side: what a box
   // held before its own undo put back the texts of the state before, which stay as they are: see boxEdit. That undo shows
-  // itself, so then the message is only for decisions that come back.)
+  // itself, so then the message is only for decisions that come back. A step that puts settings back keeps the ones it
+  // leaves, with their comparison, for Ctrl+Y to put back in turn.)
   if (u.state) {
-    const now = Object.assign(snapshot(), texts), n = u.state.dec.size;
+    const now = Object.assign(snapshot(), texts, u.state.opt ? { opt: engineOpts(), M: st.M } : {}), n = u.state.dec.size;
     dropToast('text'); putState(Object.assign({}, u.state, { redo: [{ state: now }] }), !!texts);
     if (n || !texts) toast('Undone.' + (n ? ' ' + yourDec(n, 'back') : ''), { key: 'undo' });
     return;
@@ -4214,7 +4233,7 @@ function undo(texts) {
 }
 function redo() {
   const u = st.redo.pop(); if (!u) { toast('Nothing to redo.'); return; }
-  if (u.state) { const now = snapshot(); putState(Object.assign({}, u.state, { undo: [{ state: now }] })); toast('Redone.' + (now.dec.size ? ' ' + yourDec(now.dec.size, 'cleared') : ''), { key: 'undo' }); return; }
+  if (u.state) { const now = Object.assign(snapshot(), u.state.opt ? { opt: engineOpts(), M: st.M } : {}); putState(Object.assign({}, u.state, { undo: [{ state: now }] })); toast('Redone.' + (now.dec.size ? ' ' + yourDec(now.dec.size, 'cleared') : ''), { key: 'undo' }); return; }
   u.ids.forEach(id => u.after ? st.dec.set(id, u.after) : st.dec.delete(id));
   st.undo.push(u); afterDecide(u.ids); toast('Redone.', { key: 'undo' });
 }
@@ -4815,7 +4834,8 @@ function onSetting(k) {
   else if (k === 'paraMode' || k === 'markdown' || k === 'moves') {
     // The texts read another way are another comparison: Diffy starts over (see setTexts). (Choosing the setting the
     // comparison was made with changes nothing; and a comparison with decisions has the settings they were made with.)
-    const snap = st.M && !sameOpts(st.M.opt, engineOpts()) ? Object.assign(snapshot(), { opt: st.M.opt }) : null, step = snap && startOver(snap);
+    // The step keeps the comparison with its settings, decided or not: Undo puts both back.
+    const snap = st.M && !sameOpts(st.M.opt, engineOpts()) ? Object.assign(snapshot(), { opt: st.M.opt, M: st.M }) : null, step = snap && startOver(snap);
     st.version++;
     if (st.screen === 'results' && ta.value.trim() && tb.value.trim()) safely(() => { ensureModel(); renderAll(); }); else { updateCounts(); updateLive(); }
     if (snap && snap.dec.size) replaced(snap, 'Compared again with the new setting.', '', step);
@@ -4883,7 +4903,7 @@ const EX_B = 'The Lighthouse Proposal\n\nIn 2019, the town council commissioned 
 // The button puts the example's two drafts in the boxes, so that a first look shows where the texts go, and Compare
 // shows what changed. An address ending in "#example" opens straight onto the comparison (now).
 function loadExample(now) {
-  setTexts({ a: EX_A, b: EX_B }, { a: 'Lighthouse · draft 1', b: 'Lighthouse · draft 2' }, 'Loaded the example.' + (now ? '' : ' Press Compare to see what changed.'));
+  setTexts({ a: EX_A, b: EX_B }, { a: 'Lighthouse · draft 1', b: 'Lighthouse · draft 2' }, 'Loaded the example.', now ? '' : 'Press Compare to see what changed.');
   if (now) compareNow();
 }
 

@@ -1510,6 +1510,81 @@ test('decisions: the same text put in again, with nothing decided, is no step of
   }
 });
 
+test('decisions: Ctrl+Z puts back no setting that was switched while nothing was compared', () => {
+  // (one box empty, a file opened into the other, then Paragraphs switched to "Each line": Ctrl+Z brought the text back
+  // and quietly put Paragraphs back to Auto too)
+  for (const how of ['Ctrl+Z', 'the message\'s Undo']) {
+    const d = decisions(); d.set('My own draft.\n', '');
+    d.setTexts({ a: 'A file.\n' }, { a: 'file.txt' }, 'Loaded file.txt');
+    d.S.paraMode = 'line'; d.onSetting('paraMode');
+    if (how === 'Ctrl+Z') d.undo(); else d.pressUndo();
+    assert.deepEqual([d.ta.value, d.S.paraMode], ['My own draft.\n', 'line'], how);
+    d.redo(); assert.deepEqual([d.ta.value, d.S.paraMode], ['A file.\n', 'line'], how + ', then Ctrl+Y');
+  }
+});
+
+test('decisions: a setting switched with a step to undo before it is a step too, also with nothing decided', () => {
+  const d = decisions(); d.set('My first draft.\n', 'My second draft.\n'); d.ensureModel();
+  d.setTexts({ a: 'Another draft.\n' }, {}, 'Pasted.'); d.ensureModel();
+  switchTo(d, 'paraMode', 'line');
+  d.undo(); assert.deepEqual([d.ta.value, d.S.paraMode], ['Another draft.\n', 'auto'], 'Ctrl+Z: the setting');
+  d.redo(); assert.deepEqual([d.ta.value, d.S.paraMode], ['Another draft.\n', 'line'], 'then Ctrl+Y');
+  d.undo(); d.undo(); assert.deepEqual([d.ta.value, d.S.paraMode], ['My first draft.\n', 'auto'], 'Ctrl+Z twice: the text');
+  // and after Ctrl+Z has put back texts not compared since (a box empty), with a decision under them or none: Ctrl+Z
+  // first puts the setting back, and then the decision comes back with the settings it was made with (from the review of
+  // 1.1.2: the switch was no step, and that Ctrl+Z put Paragraphs back to Auto along with the decision)
+  for (const n of [0, 1]) {
+    const e = decisions(); e.set('The rent is 10 euros a day.\n', 'The rent is 12 euros a day.\n'); const M = e.ensureModel();
+    if (n) e.decide([M.order[0]], 'rej');
+    e.setTexts({ b: '' }, {}, 'Cleared the revised text.');
+    e.setTexts({ a: 'A file.\n' }, { a: 'file.txt' }, 'Loaded file.txt');
+    e.undo(); e.S.paraMode = 'line'; e.onSetting('paraMode');
+    e.undo(); assert.deepEqual([e.tb.value, e.S.paraMode, e.st.dec.size], ['', 'auto', 0], n + ' decided: Ctrl+Z puts the setting back');
+    e.redo(); assert.equal(e.S.paraMode, 'line', n + ' decided: Ctrl+Y switches it again');
+    e.undo(); e.undo(); e.ensureModel();
+    assert.deepEqual([e.tb.value, e.S.paraMode, e.st.dec.size], ['The rent is 12 euros a day.\n', 'auto', n], n + ' decided: then the text comes back');
+  }
+});
+
+test('decisions: a fresh start keeps the comparison before it only where decisions need it, and Ctrl+Z brings each text back', () => {
+  // (every text loaded kept the whole comparison before it, with nothing decided too: a tab that opened one file after
+  // another kept growing)
+  const d = decisions(); d.set('My first draft.\n', 'My second draft.\n'); d.ensureModel();
+  for (const t of ['A third draft.\n', 'A fourth draft.\n', 'A fifth draft.\n']) { d.setTexts({ a: t }, {}, 'Pasted.'); d.ensureModel(); }
+  const kept = []; for (let u = d.st.undo[0]; u; u = u.state.undo[0]) kept.push(!!u.state.M);
+  assert.deepEqual(kept, [false, false, false]);
+  for (const t of ['A fourth draft.\n', 'A third draft.\n', 'My first draft.\n']) { d.undo(); assert.equal(d.ensureModel().A.text, t); }
+  // A decision cleared, in the steps Ctrl+Z can undo, names a change of the comparison it was made on, which an edit
+  // typed since hasn't reached yet: that comparison stays, so once the start is undone, Ctrl+Z puts the decision back on
+  // the same change. (Compared afresh, the new paragraph took its number.)
+  const e = decisions(); e.set(...MOVED); const M = e.ensureModel(), id = M.order.find(i => M.hunks[i].kind !== 'move');
+  e.decide([id], 'rej'); e.decide([id], null);
+  e.set(MOVED[0], 'A new first line.\n\n' + MOVED[1]);
+  e.setTexts({ a: 'Something else.\n' }, {}, 'Pasted.'); e.ensureModel();
+  e.undo(); e.ensureModel(); e.undo();
+  assert.deepEqual([...e.st.dec].map(([i, v]) => E.textOf(e.st.M.B, e.st.M.hunks[i].b) + ': ' + v), ['prior: rej']);
+});
+
+test('decisions: the example\'s note to press Compare goes with Compare, and one with Undo says only what happened', () => {
+  // (it stayed on the results screen for its last seconds, Undo or not. Compare takes the "compare" ones away: see
+  // showResults)
+  const d = decisions(); d.loadExample(false);
+  assert.deepEqual(d.onScreen, [{ m: 'Loaded the example. Press Compare to see what changed.', key: 'compare' }], 'into empty boxes');
+  const e = decisions(); e.set('My own draft.\n', ''); e.loadExample(false);
+  assert.deepEqual(e.onScreen, [{ m: 'Loaded the example.', key: 'text' }], 'over a text of your own');
+});
+
+test('the line beside Compare shows what the example holds after a long, slow comparison, and leaves long texts to Compare', () => {
+  // (it went by the time the last comparison took, whatever the texts, and read "Large texts: press Compare" beside the
+  // example)
+  const d = decisions(), long = [EX_A.repeat(20), EX_B.repeat(20)];
+  d.set(...long); d.ensureModel(); d.st.M.stats.ms = 1000; // (as if it had taken a second)
+  d.set(long[0] + 'More.\n', long[1]); d.liveLine();
+  assert.match(d.live.innerHTML, /Large texts: press Compare/, 'typing in the long texts');
+  d.loadExample(false); d.liveLine();
+  assert.match(d.live.innerHTML, /<b>\d+<\/b> changes/, 'the example');
+});
+
 test('decisions: Ctrl+Z in a box is Diffy\'s only while the box holds, untyped, a text Diffy changed it to', () => {
   // (see the keys: Ctrl+Z in an untouched box is Diffy's. A box set to the text it holds keeps its own undo, as in 1.1.0)
   const d = decisions(); d.set('one\n', 'two\n'); d.untouched.a = d.untouched.b = false; // (typed: the boxes' input marks them so)
