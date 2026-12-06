@@ -14,8 +14,9 @@ const ui = script.indexOf('DIFFY UI');
 if (start < 0 || ui < 0) throw new Error('diffy.html: the engine was not found');
 export const Engine = new Function(script.slice(start, script.lastIndexOf('/*', ui)) + '\nreturn Engine;')();
 
-// The Word reader is in the script's second part and asks the browser for an XML reader. A small one stands in for
-// it here: elements, attributes and namespaces, which is all the reader uses.
+// The Word and LibreOffice readers are in the script's second part and ask the browser for an XML reader. A small one
+// stands in for it here: elements, attributes, namespaces and text, which is all the readers use. (A LibreOffice file
+// keeps the words of a paragraph beside its elements, so the text is there as the browser has it: nodes of type 3.)
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const unent = s => s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|\w+);/g, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e] ?? m));
 class El {
@@ -27,7 +28,9 @@ class El {
     this.localName = i < 0 ? qname : qname.slice(i + 1);
     this.namespaceURI = this.ns[i < 0 ? '' : qname.slice(0, i)] || null;
   }
+  get nodeType() { return 1; }
   get children() { return this._c || (this._c = this.kids.filter(k => typeof k !== 'string')); }
+  get childNodes() { return this.kids.map(k => typeof k === 'string' ? { nodeType: 3, nodeValue: k } : k); }
   get textContent() { return this.kids.map(k => typeof k === 'string' ? k : k.textContent).join(''); }
   getAttribute(q) { return this.attrs.has(q) ? this.attrs.get(q) : null; }
   getAttributeNS(ns, local) {
@@ -66,7 +69,7 @@ export async function readFile(name, bytes) {
   return (await Files.readFile({ name, size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) })).text;
 }
 // A zip archive made of the given files, { name: text }, stored as they are. (No compression and no checksums: the
-// reader asks for neither.) A Word file is such an archive.
+// reader asks for neither.) A Word or LibreOffice file is such an archive.
 export function zip(parts) {
   const enc = new TextEncoder(), body = [], dir = [];
   const u16 = n => [n & 255, n >> 8 & 255], u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24];

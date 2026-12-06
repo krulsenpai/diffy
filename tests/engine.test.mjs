@@ -972,8 +972,134 @@ test('Word: the main part by another name, and files that are no .docx', async (
   const old = Uint8Array.from([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1].concat(Array(600).fill(0)));
   await assert.rejects(readFile('old.doc', old), /older Word file/);
   await assert.rejects(readFile('locked.docx', old), /protected with a password/);
-  await assert.rejects(readFile('sheet.xls', old), /isn’t plain text or a Word document/);
-  await assert.rejects(readFile('broken.docx', zip({ 'word/document.xml': '<w:document ' + NS + '><w:body>' })), /looks damaged/);
+  await assert.rejects(readFile('sheet.xls', old), /isn’t plain text, a Word document or a LibreOffice Writer document/);
+  await assert.rejects(readFile('broken.docx', zip({ 'word/document.xml': '<w:document ' + NS + '><w:body>' })), /This Word file looks damaged/);
+});
+
+/* ---------- the LibreOffice reader ---------- */
+const ODF = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
+// The parts of a LibreOffice file (.odt) with this body (auto: the automatic styles of its text; pages: the page styles,
+// with their headers and footers), and the text Diffy reads from it.
+const odf = (body, auto, pages, type) => zip({ mimetype: type || 'application/vnd.oasis.opendocument.text',
+  'content.xml': '<office:document-content ' + ODF + '><office:automatic-styles>' + (auto || '') + '</office:automatic-styles><office:body><office:text>' + body + '</office:text></office:body></office:document-content>',
+  ...pages ? { 'styles.xml': '<office:document-styles ' + ODF + '><office:master-styles>' + pages + '</office:master-styles></office:document-styles>' } : {} });
+const odt = (...parts) => readFile('test.odt', odf(...parts));
+const tp = (...parts) => '<text:p>' + parts.join('') + '</text:p>', span = (name, text) => '<text:span text:style-name="' + name + '">' + text + '</text:span>';
+const look = (name, props, family) => '<style:style style:name="' + name + '" style:family="' + (family || 'text') + '"><style:text-properties ' + props + '/></style:style>';
+const cells = (...rows) => rows.map(list => '<table:table-row>' + list.map(c => c === null ? '<table:covered-table-cell/>' : '<table:table-cell>' + c + '</table:table-cell>').join('') + '</table:table-row>').join('');
+const note = (kind, text) => '<text:note text:note-class="' + kind + '"><text:note-citation>*</text:note-citation><text:note-body>' + text + '</text:note-body></text:note>';
+
+test('LibreOffice: paragraphs, headings and lists, with the spaces, tabs and line breaks the file shows', async () => {
+  // A space more than one is written <text:s>, and the spaces, tabs and line ends of the file itself count as one
+  // space, none at the start of a paragraph: so a file written out with indentation reads the same. The figure of a
+  // numbered heading or list item is the program's, as in Word, and left out.
+  assert.equal(await odt('<text:h text:outline-level="1"><text:number>1.</text:number>Terms</text:h>' +
+    tp('Rent is due <text:s text:c="2"/>monthly.<text:tab/>Late fees<text:line-break/>apply.') +
+    '\n  <text:p>\n    Written out\t with\n    <text:span>indentation</text:span>.</text:p>\n  ' + tp('<text:s/>One space first.') +
+    '<text:list><text:list-item><text:number>2.</text:number><text:p>An item</text:p><text:list><text:list-item><text:p>A sub-item</text:p></text:list-item></text:list></text:list-item></text:list>' + tp()),
+  'Terms\n\nRent is due   monthly.\tLate fees\napply.\n\nWritten out with indentation.\n\n One space first.\n\nAn item\n\nA sub-item\n');
+});
+
+test('LibreOffice: a run of spaces is at most 65,535 long, as LibreOffice reads it', async () => {
+  // (the file says how many: LibreOffice shows at most 65,535, and one run of hundreds of millions would freeze the tab)
+  const run = c => odt(tp('a<text:s text:c="' + c + '"/>b'));
+  assert.equal(await run(70000), 'a' + ' '.repeat(65535) + 'b\n');
+  assert.equal(await run(2000000000), 'a' + ' '.repeat(65535) + 'b\n');
+});
+
+test('LibreOffice: a table is read row by row', async () => {
+  // as a Word table is; a cell merged into the one before it (covered) is no cell of its own
+  assert.equal(await odt(tp('Before.') + '<table:table><table:table-column table:number-columns-repeated="3"/><table:table-header-rows>' + cells([tp('Variety'), tp('Wheels'), tp('Notes')]) + '</table:table-header-rows>' + cells(
+    [tp('Old Chandler'), tp('118'), tp()],
+    [tp('Two') + tp('paragraphs'), '<table:table>' + cells([tp('inner a'), tp('inner b')]) + '</table:table>', tp('one<text:line-break/>two')],
+    ['<text:p>Merged</text:p>', null, tp('x')],
+    [tp(), tp(), tp()]) + '</table:table>' + tp('After.')),
+  'Before.\n\nVariety | Wheels | Notes\n\nOld Chandler | 118\n\nTwo paragraphs | inner a inner b | one two\n\nMerged | x\n\nAfter.\n');
+});
+
+test('LibreOffice: footnotes and endnotes are numbered and listed at the end', async () => {
+  assert.equal(await odt(tp('Body text.', note('footnote', tp('A note with a <text:a xlink:type="simple" xlink:href="https://example.org/note">link</text:a>.')), ' More text.', note('endnote', tp('An endnote.') + tp('Its second paragraph.')))),
+    'Body text.[1] More text.[2]\n\n[1] A note with a [link](https://example.org/note).\n\n[2] An endnote. Its second paragraph.\n');
+});
+
+test('LibreOffice: tracked changes are read as accepted', async () => {
+  // The file keeps what a tracked change deleted apart from the text, with who deleted it and when; what it inserted
+  // stands in the text.
+  const info = '<office:change-info><dc:creator>A. Writer</dc:creator><dc:date>2026-11-30T10:00:00</dc:date></office:change-info>';
+  assert.equal(await odt('<text:tracked-changes><text:changed-region text:id="ct1"><text:deletion>' + info + tp('not ') + '</text:deletion></text:changed-region><text:changed-region text:id="ct2"><text:insertion>' + info + '</text:insertion></text:changed-region></text:tracked-changes>' +
+    tp('The tenant may <text:change text:change-id="ct1"/>sublet <text:change-start text:change-id="ct2"/>the whole flat<text:change-end text:change-id="ct2"/>.')),
+  'The tenant may sublet the whole flat.\n');
+});
+
+test('LibreOffice: struck-through words and the address of a link are written the Markdown way', async () => {
+  // Words struck through by hand, one passage after another, a whole paragraph, and words in it that are not. A note
+  // in struck-through words is not struck through itself.
+  assert.equal(await odt(tp('Kept. ', span('S', 'Figures are '), span('S', 'provisional'), span('D', ' until audited. '), span('N', 'Not struck'), ' and shown.') +
+    '<text:p text:style-name="SP">Struck <text:span text:style-name="N">not</text:span> struck' + note('footnote', tp('A note.')) + '</text:p>',
+  look('S', 'style:text-line-through-style="solid"') + look('D', 'style:text-line-through-style="solid" style:text-line-through-type="double"') + look('N', 'style:text-line-through-style="none"') + look('SP', 'style:text-line-through-style="solid"', 'paragraph')),
+  'Kept. ~~Figures are provisional until audited.~~ Not struck and shown.\n\n~~Struck~~ not ~~struck~~[1]\n\n[1] A note.\n');
+  // a link whose words are its address says it already, and a link to a place in the same file has none
+  assert.equal(await odt(tp('See the <text:a xlink:type="simple" xlink:href="https://example.org/accounts/2026">Society website</text:a> or <text:a xlink:href="https://example.org/a">https://example.org/a</text:a> or <text:a xlink:href="#Top">the top</text:a>.') +
+    tp('<text:a xlink:href="https://example.org/a page">these words</text:a>.')),
+  'See the [Society website](https://example.org/accounts/2026) or https://example.org/a or the top.\n\n[these words](<https://example.org/a page>).\n');
+  // so a link that keeps its words and points somewhere else is a flagged change
+  const link = to => odt(tp('See the <text:a xlink:href="' + to + '">Society website</text:a>.'));
+  assert.deepEqual(labels(E.compare(await link('https://example.org/2026'), await link('https://example.org/2026-revised'), {})), ['Link changed [link]']);
+});
+
+test('LibreOffice: a link written in pieces is one link', async () => {
+  // LibreOffice writes one link in pieces where its look changes. Pieces side by side, to the same address, are one link,
+  // so a draft that holds the link whole reads the same; with anything between them, they are two.
+  const a = (t, to) => '<text:a xlink:type="simple" xlink:href="' + (to || 'https://example.org/ipr') + '">' + t + '</text:a>';
+  assert.equal(await odt(tp('See ' + a('the ') + a(span('B', 'IPR')) + a(' page') + ' and ' + a('https://example.org/') + a('ipr') + '.')),
+    'See [the IPR page](https://example.org/ipr) and https://example.org/ipr.\n');
+  assert.equal(await odt(tp(a('one', 'https://a.example/') + a('two', 'https://b.example/') + ' ' + a('three', 'https://b.example/'))),
+    '[one](https://a.example/)[two](https://b.example/) [three](https://b.example/)\n');
+});
+
+test('LibreOffice: hidden text, comments and the descriptions of images are left out; text boxes are read', async () => {
+  const comment = '<office:annotation><dc:creator>A. Reviewer</dc:creator><dc:date>2026-11-30T10:00:00</dc:date><text:p>Is this right?</text:p></office:annotation>';
+  const image = '<draw:frame draw:name="Photo"><draw:image xlink:href="Pictures/photo.png"><svg:title>Photo</svg:title><svg:desc>The house from the street</svg:desc></draw:image></draw:frame>';
+  assert.equal(await odt(tp('Shown', span('H', ' hidden'), ' and', comment, ' kept.<office:annotation-end/>') + '<text:p text:style-name="HP">A hidden paragraph.</text:p>' +
+    '<text:section text:name="S1" text:display="none">' + tp('A hidden section.') + '</text:section>' + tp('Shown <text:variable-set text:name="x" text:display="none">42</text:variable-set>too.') +
+    tp('See', image, ' the house.<draw:frame><draw:text-box>' + tp('In a box.') + '</draw:text-box></draw:frame>') + tp('Date: <loext:content-control>1 May 2026</loext:content-control>'),
+  look('H', 'text:display="none"') + look('HP', 'text:display="none"', 'paragraph')),
+  'Shown and kept.\n\nShown too.\n\nSee the house.\n\nIn a box.\n\nDate: 1 May 2026\n');
+});
+
+test('LibreOffice: the headers and footers of the page styles in use, page numbers left out', async () => {
+  // As in a Word file: headers first, footers last, each once. A page style counts when it is the first, or a style
+  // starts it; one left over from a template (here Leftover) shows on no page, and neither does a footer switched off.
+  const page = (name, ...parts) => '<style:master-page style:name="' + name + '">' + parts.join('') + '</style:master-page>';
+  const hf = (tag, ...paras) => '<style:' + tag + (tag === 'footer-left' ? ' style:display="false"' : '') + '>' + paras.join('') + '</style:' + tag + '>';
+  assert.equal(await odt('<text:p text:style-name="P1">Body text.</text:p>', '<style:style style:name="P1" style:family="paragraph" style:master-page-name="Landscape"/>',
+    page('Default', hf('header', tp('Society · DRAFT')), hf('header-left', tp('Society · DRAFT')), hf('footer', tp('Page <text:page-number text:select-page="current">3</text:page-number> of <text:page-count>12</text:page-count>')), hf('footer-left', tp('Switched off'))) +
+    page('Leftover', hf('footer', tp('[Document Identifier]'))) + page('Landscape', hf('header', tp()), hf('footer', tp('Zebra Ltd')))),
+  'Society · DRAFT\n\nBody text.\n\nPage # of #\n\nZebra Ltd\n');
+});
+
+test('LibreOffice: the same document from Word and from LibreOffice reads the same', async () => {
+  // so a Word file and the LibreOffice file it was saved as compare as the same text
+  const fromWord = await word(p(r('Rent: '), r('€900', '<w:strike/>'), r(' €950 a month.'), '<w:r><w:footnoteReference w:id="2"/></w:r>') + table([[p(r('Tenant')), p(r('Anna Schmidt'))]]) + p(r('See '), '<w:hyperlink r:id="rId7">' + r('the terms') + '</w:hyperlink>', r('.')), {
+    'word/footnotes.xml': part('footnotes', '<w:footnote w:id="2">' + p(r(' Due on the first day.')) + '</w:footnote>'), 'word/footer1.xml': part('ftr', p(r('Page '), field(' PAGE ', '1'))) },
+  [['rId6', 'footnotes', 'footnotes.xml'], ['rId7', 'hyperlink', 'https://example.org/terms', true], ['rId8', 'footer', 'footer1.xml']]);
+  const fromLibreOffice = await odt(tp('Rent: ', span('S', '€900'), ' €950 a month.', note('footnote', tp('Due on the first day.'))) + '<table:table>' + cells([tp('Tenant'), tp('Anna Schmidt')]) + '</table:table>' + tp('See <text:a xlink:href="https://example.org/terms">the terms</text:a>.'),
+    look('S', 'style:text-line-through-style="solid"'), '<style:master-page style:name="Standard"><style:footer>' + tp('Page <text:page-number>1</text:page-number>') + '</style:footer></style:master-page>');
+  assert.equal(fromLibreOffice, fromWord);
+  assert.equal(fromWord, 'Rent: ~~€900~~ €950 a month.[1]\n\nTenant | Anna Schmidt\n\nSee [the terms](https://example.org/terms).\n\n[1] Due on the first day.\n\nPage #\n');
+});
+
+test('LibreOffice: files that are no text document, or damaged', async () => {
+  // A spreadsheet is a LibreOffice file too (and the file's name may say .odt). A file that says it is a text document
+  // and has no text, or text that can't be read, is damaged.
+  await assert.rejects(odt(tp('A sheet.'), '', null, 'application/vnd.oasis.opendocument.spreadsheet'), /“test.odt” isn’t plain text, a Word document or a LibreOffice Writer document/);
+  await assert.rejects(readFile('broken.odt', zip({ mimetype: 'application/vnd.oasis.opendocument.text', 'content.xml': '<office:document-content ' + ODF + '><office:body>' })), /This LibreOffice file looks damaged/);
+  await assert.rejects(readFile('empty.odt', zip({ mimetype: 'application/vnd.oasis.opendocument.text' })), /This LibreOffice file looks damaged/);
+  // a file locked with a password has its text scrambled, and its list of parts says so
+  await assert.rejects(readFile('locked.odt', zip({ mimetype: 'application/vnd.oasis.opendocument.text', 'content.xml': '\u0007ÿ scrambled',
+    'META-INF/manifest.xml': '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"><manifest:encryption-data manifest:checksum-type="SHA1/1K"/></manifest:file-entry></manifest:manifest>' })), /This LibreOffice file is protected with a password/);
+  // what the file is, not its name, decides how it is read
+  assert.equal(await readFile('renamed.docx', odf(tp('Read all the same.'))), 'Read all the same.\n');
 });
 
 /* ---------- text that changed places ---------- */
@@ -1649,4 +1775,25 @@ test('inline and side by side show the lines of the text, however the changes ar
   }
   assert.ok(runs > 150 && moved > 30, 'enough runs whose line breaks are their writer\'s own (' + runs + '), with moved lines (' + moved + ')');
   assert.ok(touching < runs / 20, 'words that touch stay rare (' + touching + ' of ' + runs + ')');
+});
+
+/* ---------- found by reading the code of 1.0.10 ---------- */
+test('a hidden or direction character stays in the text drawn on screen, and its badge only shows its name', () => {
+  // The Final view drew a direction mark as its name: selecting the text there and copying it gave the letters "RLM"
+  // in place of the mark. The badge now holds the character, and the style shows the name, which a copy leaves out.
+  const plain = h => h.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]);
+  for (const n of [0x061C, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x00AD, 0x200B, 0x200D, 0x2060, 0xFEFF, 0xFE0F, 0xE0041]) {
+    const s = 'Pay <10> & "go" ' + chr(n) + 'now.';
+    for (const changed of [false, true]) assert.equal(plain(E.vis(s, changed)), s, 'U+' + n.toString(16).toUpperCase() + (changed ? ', inside a change' : ''));
+  }
+  const RLM = chr(0x200F);
+  assert.equal(E.vis('a' + RLM + 'b'), 'a<span class="ctl" title="right-to-left mark" data-l="RLM">' + RLM + '</span>b');
+  // the name is shown by a rule that the exported redline page carries too; the badge is a box of its own, in which a
+  // direction character reorders nothing outside it
+  const marksCss = html.slice(html.indexOf('/* @redline-start'), html.indexOf('/* @redline-end */'));
+  assert.match(marksCss, /\.ctl\{display:inline-block;[^}]*\}\s*\.ctl::before\{content:attr\(data-l\)\}/);
+  // drawn in a comparison: a direction mark in unchanged text, and a hidden character added inside a word
+  const LRO = chr(0x202D), ZWSP = chr(0x200B), M = E.compare('Pay ' + LRO + 'now today.\n', 'Pay ' + LRO + 'now to' + ZWSP + 'day.\n', {});
+  assert.ok(plain(E.renderSplit(M, {})).includes('Pay ' + LRO + 'now to' + ZWSP + 'day.'), 'side by side');
+  assert.ok(plain(E.renderUnified(M, { dec: () => 'acc', cls: () => ' acc' })).includes(LRO + 'now'), 'inline');
 });

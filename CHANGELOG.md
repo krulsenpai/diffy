@@ -2,6 +2,13 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.0
+
+Diffy opens LibreOffice and OpenOffice documents, and copying the final text by hand keeps its invisible marks and no-break spaces.
+
+- **Opens LibreOffice and OpenOffice documents.** You can now drop or open an `.odt` file, the kind LibreOffice and OpenOffice save, without saving it as a Word file first. Diffy reads it the way it looks when opened, as it does a Word file: tracked changes as if they had all been accepted, hidden text and comments left out, a table row by row, footnotes and endnotes numbered and listed at the end, headers first and footers last. Struck-through words and the address behind a link are shown, so a link that quietly points somewhere new is flagged.
+- **Copying the final text by hand keeps its invisible marks and no-break spaces.** Diffy shows invisible characters as small yellow badges with their names, such as the direction marks often found in Hebrew, Arabic and Persian text. In the Final view the badge took the place of the character, so selecting the text and copying it gave the name, for example "RLM", instead of the invisible mark. The browser's own copy also turned each no-break space, the kind that keeps "§ 5" or "10 000" together on one line, into an ordinary space. The Copy and Download buttons were always exact. Now Diffy copies the selected text itself, so copying by hand keeps both. Copying from Inline or Side by side keeps the invisible characters too, where it used to drop them.
+
 ## 1.0.10
 
 Three fixes: deleting all of a box's text tells you what happened to your decisions, Ctrl+Z in the box brings them back, and an emoji with a second skin tone is flagged again.

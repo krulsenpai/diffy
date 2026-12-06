@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.0.10: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.1.0: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CN6DVa48klLkaVur8GBKwvzKCifKSCzrxKBlmm6XV/g='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7AWMFtbwl1fPygw+vusgUtXJhs9ZwSHVNTZUlrrT9Wc='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -231,7 +231,10 @@ del,ins{text-decoration:none}
 /* a line break its writer put inside a paragraph: an empty block, so two that meet (around a line a decision hides),
    or one that opens or ends a paragraph, make no empty line */
 .nl{display:block}
-.ctl{font:600 .62em/1 var(--mono);color:var(--flag);background:var(--flag-bg);border:1px solid var(--flag);border-radius:4px;padding:1px 3px;margin:0 1px;vertical-align:.18em;unicode-bidi:isolate}
+/* a hidden character's badge holds the character itself, so a copy of the text keeps it, and shows its name from
+   data-l. An inline-block is a paragraph of its own: a direction character in it reorders nothing outside it. */
+.ctl{display:inline-block;font:600 .62em/1 var(--mono);color:var(--flag);background:var(--flag-bg);border:1px solid var(--flag);border-radius:4px;padding:1px 3px;margin:0 1px;vertical-align:.18em}
+.ctl::before{content:attr(data-l)}
 .h{border-radius:3px}
 .h:not(.off){cursor:pointer}
 .h .d{color:var(--del);background:var(--del-bg);text-decoration:line-through;text-decoration-color:var(--del-line);text-decoration-thickness:1.5px;border-radius:3px}
@@ -674,7 +677,7 @@ input[type=range]{accent-color:var(--accent);width:150px}
   <div class="dz-half" data-side="b"><b><span class="side-dot b"></span>Revised</b>Drop the file here to load it as the revised text</div>
   <div class="dz-two">Drop the two files anywhere to compare them. The older one becomes the original.</div>
 </div>
-<input type="file" id="fileIn" hidden accept=".docx,.docm,.txt,.md,.markdown,.mdown,.text,.rst,.tex,.org,.adoc,.asciidoc,.html,.htm,.srt,.vtt,.csv,.log,.json,.yaml,.yml,text/*">
+<input type="file" id="fileIn" hidden accept=".docx,.docm,.odt,.txt,.md,.markdown,.mdown,.text,.rst,.tex,.org,.adoc,.asciidoc,.html,.htm,.srt,.vtt,.csv,.log,.json,.yaml,.yml,text/*">
 <script>
 /* =====================================================================
    DIFFY ENGINE — prose-aware comparison. Pure functions, no DOM, no I/O.
@@ -3090,7 +3093,9 @@ const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;
 const esc = s => String(s).replace(/[&<>"']/g, c => ESC[c]);
 const CTL_ABBR = { '\u202A': 'LRE', '\u202B': 'RLE', '\u202C': 'PDF', '\u202D': 'LRO', '\u202E': 'RLO', '\u2066': 'LRI', '\u2067': 'RLI', '\u2068': 'FSI', '\u2069': 'PDI', '\u200E': 'LRM', '\u200F': 'RLM', '\u061C': 'ALM', '\u200B': 'ZWSP', '\u200C': 'ZWNJ', '\u200D': 'ZWJ', '\u2060': 'WJ', '\u00AD': 'SHY', '\uFEFF': 'BOM', '\u0000': 'NUL' };
 const RE_BIDI_G = new RegExp(RE_BIDI.source, 'g');
-const badge = c => '<span class="ctl" title="' + esc(cpName(c) || cpCode(c)) + '">' + (CTL_ABBR[c] || cpCode(c)) + '</span>';
+// A badge holds the character itself (the style shows its name), so the text on screen is the text: copied by hand
+// from Final, it is the Final text. (It once held the name alone, and a copy gave "RLM" in place of the mark.)
+const badge = c => '<span class="ctl" title="' + esc(cpName(c) || cpCode(c)) + '" data-l="' + (CTL_ABBR[c] || cpCode(c)) + '">' + c + '</span>';
 // text for display: escaped, with direction controls always shown as a badge (so they can't reorder what you read),
 // and inside changes, invisible characters too
 function vis(s, changed) { let h = esc(s).replace(RE_BIDI_G, badge); if (changed) h = h.replace(RE_HIDDEN_G, (m, emoji) => emoji ? m : badge(m)); return h; }
@@ -3439,7 +3444,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.0.10', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.1.0', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -4366,7 +4371,7 @@ async function readFile(file) {
   const u8 = new Uint8Array(await file.arrayBuffer());
   if (u8[0] === 0x50 && u8[1] === 0x4B) {
     let text = null;
-    try { text = await docxText(u8); } catch (e) { if (e && e.docx) throw e; }
+    try { text = await docxText(u8) ?? await odtText(u8); } catch (e) { if (e && e.forUser) throw e; }
     if (text !== null) return { text, enc: 'utf-8' };
   }
   // an old .doc and a .docx locked with a password are the same kind of file, which a browser cannot open
@@ -4380,11 +4385,11 @@ async function readFile(file) {
   // done here, the text is the same when the tests read a file without a box.
   text = text.replace(/\r\n?/g, '\n');
   const head = text.slice(0, 8192), ctl = (head.match(/[\u0000-\u0008\u000E-\u001F\u007F-\u009F]/g) || []).length;
-  if (/^PK\u0003\u0004|^%PDF|^\{\\rtf/.test(head) || ctl > Math.max(2, head.length * 0.02)) throw new Error('“' + file.name + '” isn’t plain text or a Word document. Copy its text and paste it in instead.');
+  if (/^PK\u0003\u0004|^%PDF|^\{\\rtf/.test(head) || ctl > Math.max(2, head.length * 0.02)) throw new Error('“' + file.name + '” isn’t plain text, a Word document or a LibreOffice Writer document. Copy its text and paste it in instead.');
   if (/\.(x?html?)$/i.test(file.name)) text = htmlToText(text);
   return { text, enc };
 }
-// Word files are ZIP archives: find one entry through the central directory, inflate it with the browser's own DecompressionStream.
+// Word and LibreOffice files are ZIP archives: find one entry through the central directory, inflate it with the browser's own DecompressionStream.
 async function zipEntry(u8, name) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   let e = u8.length - 22;
@@ -4399,7 +4404,7 @@ async function zipEntry(u8, name) {
       if (method === 0) return data;
       if (method !== 8) return null;
       // an older browser cannot unpack the file: say that, not that the file "isn't a Word document"
-      if (typeof DecompressionStream === 'undefined') { const err = new Error('This browser is too old to open Word files. Update it, or copy the text out of Word and paste it in.'); err.docx = true; throw err; }
+      if (typeof DecompressionStream === 'undefined') { const err = new Error('This browser is too old to open Word or LibreOffice files. Update it, or copy the text and paste it in.'); err.forUser = true; throw err; }
       return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
     }
     p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
@@ -4425,11 +4430,16 @@ const linked = (s, url) => noScheme(s) === noScheme(url) ? s : wrap(s, '[', ']('
 const SYM = { Wingdings: { '6F': '☐', 70: '☐', 71: '☐', 72: '☐', A8: '☐', 78: '☒', FD: '☒', FE: '☑', FC: '✓', FB: '✗' }, 'Wingdings 2': { A3: '☐', 51: '☒', 53: '☒', 54: '☒', 52: '☑', 50: '✓', '4F': '✗' }, Symbol: { B7: '•' } };
 // (two marks no text holds stand for the start and the end of struck-through words until a paragraph is put together)
 const STRIKE = [String.fromCharCode(1), String.fromCharCode(2)], RE_STRIKE_GAP = new RegExp(STRIKE[1] + '(\\s*)' + STRIKE[0], 'g'), RE_STRIKE = new RegExp('[' + STRIKE.join('') + ']', 'g');
-function parseXml(xml) {
+// a file of that program that is damaged (forUser: readFile shows the message, where any other error means the file
+// is no such document)
+const damaged = app => Object.assign(new Error('This ' + app + ' file looks damaged, so Diffy can’t read it. Save it again in ' + app + ', or copy its text and paste it in.'), { forUser: true });
+function parseXml(xml, app = 'Word') {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) { const e = new Error('This Word file looks damaged, so Diffy can’t read it. Save it again in Word, or copy its text and paste it in.'); e.docx = true; throw e; }
+  if (doc.getElementsByTagName('parsererror').length) throw damaged(app);
   return doc;
 }
+// a table row, its cells set apart by " | " (empty cells at the end leave nothing), and a cell, its paragraphs on one line
+const rowText = cells => cells.join(' | ').replace(/[\s|]+$/, ''), cellText = paras => paras.filter(s => s.trim()).join(' ').replace(/\n/g, ' ');
 // links: where each link of this part leads, by its id. refs: the notes referred to so far (null where notes aren't numbered).
 function wordParas(root, refs, notes, links) {
   const out = [], fields = []; // fields: the ones open where the walk stands, innermost last; i: its instruction, r: showing its result
@@ -4448,8 +4458,8 @@ function wordParas(root, refs, notes, links) {
         // (an instruction ends with its paragraph at the latest: a field left open by a damaged file must not hide the rest of the text)
         while (fields.length && !fields[fields.length - 1].r) fields.pop();
       }
-      else if (n === 'tr' && !row) { row = []; walk(c, buf); out.push(row.join(' | ').replace(/[\s|]+$/, '')); row = null; } // (empty cells at the end of a row leave nothing)
-      else if (n === 'tc' && row && !cell) { cell = true; const from = out.length; walk(c, null); row.push(out.splice(from).filter(s => s.trim()).join(' ').replace(/\n/g, ' ')); cell = false; } // (a table inside a cell is part of the cell)
+      else if (n === 'tr' && !row) { row = []; walk(c, buf); out.push(rowText(row)); row = null; }
+      else if (n === 'tc' && row && !cell) { cell = true; const from = out.length; walk(c, null); row.push(cellText(out.splice(from))); cell = false; } // (a table inside a cell is part of the cell)
       else if (!buf) walk(c, buf);
       else if (n === 'r') {
         // (a hidden run is still walked: a field may open or close in it)
@@ -4520,6 +4530,88 @@ async function docxText(u8) {
     if (t && !l.includes(t)) l.push(t);
   }
   // (the file lists its headers and footers in no order that means anything: by their text, they stand the same in two drafts)
+  return head.sort().concat(out, foot.sort()).join('\n\n') + '\n';
+}
+// LibreOffice and OpenOffice files (.odt) are read as Word files are. The text is in content.xml, each note in its
+// place, and the headers and footers of the page styles in styles.xml. What a tracked change deleted is kept apart (in
+// text:tracked-changes), so the text reads as accepted. Struck-through and hidden words are known by the automatic
+// styles, the ones the program makes for words formatted by hand: a style the writer named is not looked into.
+// The words of a paragraph stand in elements of the text namespace or of LibreOffice's own (loext, as a content
+// control); what other elements hold, such as an image's description or its data, is no text.
+const RE_ODT_TEXT = /xmlns:(?:text|loext):1\.0$/;
+// the automatic styles of a part that strike text through (strike false: they take that away) or hide it, by name
+function odtLooks(root) {
+  const looks = new Map(), auto = kid(root, 'automatic-styles');
+  for (const s of auto ? auto.children : []) {
+    const t = kid(s, 'text-properties'), line = t && t.getAttribute('style:text-line-through-style');
+    if (t) looks.set(s.getAttribute('style:name'), { strike: line ? line !== 'none' : null, hide: t.getAttribute('text:display') === 'none' });
+  }
+  return looks;
+}
+// notes: the text of each note so far
+function odtParas(root, looks, notes) {
+  const out = [];
+  // The spaces, tabs and line ends written in the file are one space, and none at the start of a paragraph or after
+  // another such space (sp). More spaces, a tab and a line break are elements of their own.
+  let row = null, cell = false, hide = 0, strike = false, sp = true, link = null;
+  const walk = (el, buf) => {
+    for (const c of el.childNodes) {
+      if (c.nodeType !== 1) {
+        if (!buf || hide || (c.nodeType !== 3 && c.nodeType !== 4)) continue;
+        let t = c.nodeValue.replace(/[ \t\r\n]+/g, ' ');
+        if (sp && t[0] === ' ') t = t.slice(1);
+        if (t) { buf.push(strike ? wrap(t, STRIKE[0], STRIKE[1]) : t); sp = t.endsWith(' '); }
+        continue;
+      }
+      const n = c.localName, l = looks.get(c.getAttribute('text:style-name')) || {}, gone = l.hide || c.getAttribute('text:display') === 'none' ? 1 : 0, was = strike;
+      const put = s => { if (buf && !hide) { buf.push(s); sp = false; } };
+      // (number: the figure of a numbered heading or list item, which the program works out; Word's are left out too)
+      if (/^(?:tracked-changes|annotation|number)$/.test(n)) continue;
+      hide += gone; strike = l.strike ?? (n === 'p' || n === 'h' ? false : strike);
+      if (n === 'p' || n === 'h') { const b = [], i = out.push('') - 1, s = sp; sp = true; walk(c, b); sp = s; out[i] = b.join('').replace(RE_STRIKE_GAP, '$1').replace(RE_STRIKE, '~~'); }
+      else if (n === 'table-row' && !row) { row = []; walk(c, buf); out.push(rowText(row)); row = null; }
+      else if (n === 'table-cell' && row && !cell) { cell = true; const from = out.length; walk(c, null); row.push(cellText(out.splice(from))); cell = false; }
+      else if (n === 'note') { if (buf && !hide) { const from = out.length; walk(c, null); notes.push(out.splice(from).filter(s => s.trim()).join(' ').trim()); put('[' + notes.length + ']'); } }
+      else if (n === 'a' && buf) {
+        // (LibreOffice writes one link in pieces where its look changes: a piece right after the last link written, to the
+        // same address and with nothing between them, carries that link on. link: that link, where it stands, its words)
+        const url = c.getAttribute('xlink:href') || '', on = !!link && link.buf === buf && link.url === url && buf.length === link.at + 1, from = on ? link.at : buf.length;
+        if (on) buf[from] = link.text;
+        walk(c, buf);
+        if (url && url[0] !== '#') { const text = buf.splice(from).join(''); buf.push(linked(text, url)); link = { buf, url, at: from, text }; } // (#: a place in the same file)
+      }
+      else if (n === 's') put(' '.repeat(Math.min(65535, Math.max(1, c.getAttribute('text:c') | 0)))); // (at most 65,535, as LibreOffice reads it)
+      else if (n === 'tab') put('\t');
+      else if (n === 'line-break') put('\n');
+      else if (n === 'page-number' || n === 'page-count') put('#'); // (as in a Word file)
+      else walk(c, RE_ODT_TEXT.test(c.namespaceURI || '') ? buf : null);
+      hide -= gone; strike = was;
+    }
+  };
+  walk(root, null);
+  return out;
+}
+async function odtText(u8) {
+  const type = await zipEntry(u8, 'mimetype');
+  if (!type || new TextDecoder().decode(type).trim() !== 'application/vnd.oasis.opendocument.text') return null; // (a spreadsheet is such an archive too)
+  // (a file locked with a password keeps its text scrambled, and says so in its list of parts)
+  const list = await zipEntry(u8, 'META-INF/manifest.xml');
+  if (list && /encryption-data/.test(new TextDecoder().decode(list))) throw Object.assign(new Error('This LibreOffice file is protected with a password. In LibreOffice, save a copy without the password and open that, or copy the text and paste it in.'), { forUser: true });
+  const part = async name => { const x = await zipEntry(u8, name); return x && parseXml(new TextDecoder().decode(x), 'LibreOffice').documentElement; };
+  const doc = await part('content.xml'), styles = await part('styles.xml'), notes = [], head = [], foot = [];
+  if (!doc || doc.localName !== 'document-content') throw damaged('LibreOffice');
+  const out = odtParas(doc, odtLooks(doc), notes).filter(s => s.trim());
+  notes.forEach((t, i) => out.push('[' + (i + 1) + '] ' + t));
+  // The headers and footers of the page styles in use: the first one, Standard, and any that a style or another page
+  // style starts. (One left over from a template can hold a footer that no page shows.)
+  const ms = styles && kid(styles, 'master-styles'), pages = ms ? Array.from(ms.children) : [], looks = styles && odtLooks(styles);
+  const used = new Set(['Standard', pages.length && pages[0].getAttribute('style:name')]);
+  for (const root of [doc, styles]) for (const sec of root ? root.children : []) for (const s of sec.children) used.add(s.getAttribute('style:master-page-name')).add(s.getAttribute('style:next-style-name'));
+  for (const m of pages) if (used.has(m.getAttribute('style:name'))) for (const h of m.children) {
+    const l = /^header/.test(h.localName) ? head : /^footer/.test(h.localName) ? foot : null;
+    const t = l && h.getAttribute('style:display') !== 'false' ? odtParas(h, looks, []).filter(s => s.trim()).join('\n\n') : '';
+    if (t && !l.includes(t)) l.push(t);
+  }
   return head.sort().concat(out, foot.sort()).join('\n\n') + '\n';
 }
 function htmlToText(html) {
@@ -4736,7 +4828,7 @@ function openHelp() {
     '<h3>Reading the marks</h3><div class="prose-sm"><span class="h"><del class="d">Struck red</del></span> was removed, <span class="h"><ins class="i">underlined green</ins></span> was added, blue is moved text with a “moved” tag at each end, and a yellow dot and underline flag a change that can alter the meaning. After a decision, an accepted change keeps a solid green underline and a rejected one a dashed red underline. ¶ marks a paragraph split or merge; · and ↵ mark spacing and line-break changes. Hidden characters show as small yellow badges such as <span class="ctl">ZWSP</span> or <span class="ctl">RLO</span>.</div>' +
     '<h3>Keyboard</h3><div class="keys">' + keys.filter(([k]) => S.keys || k.includes(mod) || k[0] === 'Esc').map(([k, d]) => '<span>' + k.map(x => '<kbd>' + x + '</kbd>').join('') + '</span><span>' + d + '</span>').join('') + '</div>' +
     '<p class="note">The shortcuts that are a single key ' + (S.keys ? 'can be switched off in Settings.' : 'are switched off in Settings, so only these work now.') + '</p>' +
-    '<h3>Files and exports</h3><div class="prose-sm">Drag a file over the window and it shows two halves, Original and Revised: drop the file on the one it belongs to. Or drop two files anywhere (the older becomes the original). Word files (<code>.docx</code>) open directly and are read the way they look when opened: tracked changes as accepted, hidden text left out. A table is read row by row, headers come first and footers last, and footnotes are numbered and listed at the end. Struck-through words and the address behind a link are written the Markdown way, as <code>~~struck~~</code> and <code>[words](address)</code>. The Export button above the text gives you the final text, a self-contained redline page and <code>CriticMarkup</code> with your decisions applied.</div>' +
+    '<h3>Files and exports</h3><div class="prose-sm">Drag a file over the window and it shows two halves, Original and Revised: drop the file on the one it belongs to. Or drop two files anywhere (the older becomes the original). Word files (<code>.docx</code>) and LibreOffice or OpenOffice files (<code>.odt</code>) open directly and are read the way they look when opened: tracked changes as accepted, hidden text left out. A table is read row by row, headers come first and footers last, and footnotes are numbered and listed at the end. Struck-through words and the address behind a link are written the Markdown way, as <code>~~struck~~</code> and <code>[words](address)</code>. The Export button above the text gives you the final text, a self-contained redline page and <code>CriticMarkup</code> with your decisions applied.</div>' +
     '<h3>What the categories mean</h3>' + cats('meaning') + cats('content') + cats('mech') +
     '<p class="note">Polarity, Obligation, Scope, Tone and Spelling go by English word lists. The comparison itself, and the flags for figures, links and look-alike characters, work in any language.</p>' +
     '<h3>About</h3><div class="prose-sm">Diffy ' + VERSION + ', free software under the GNU AGPL, version 3 only. The licence covers Diffy, not your documents: what you export is yours.<br><br>' +
@@ -4845,8 +4937,16 @@ function wire() {
   // copying from the document gives readable text: one version of each change, without the markers
   docEl.addEventListener('copy', e => {
     const sel = getSelection();
-    if (!sel.rangeCount || sel.isCollapsed || S.view === 'final' || !st.M) return;
+    if (!sel.rangeCount || sel.isCollapsed || !st.M) return;
     const range = sel.getRangeAt(0), box = document.createElement('div');
+    // The Final view is the text itself, copied as it stands: the browser's own copy writes a no-break space as a plain
+    // one. (A selection that runs on past the text, as a triple click's may, ends with the text. One in several pieces,
+    // which Firefox allows, is left to the browser, which copies them all.)
+    if (S.view === 'final') {
+      if (sel.rangeCount > 1) return;
+      const r = range.cloneRange(); if (!docEl.contains(r.endContainer)) r.setEndAfter(docEl.lastChild);
+      e.clipboardData.setData('text/plain', r.toString()); e.preventDefault(); return;
+    }
     box.appendChild(range.cloneContents());
     const anc = range.commonAncestorContainer, host = (anc.nodeType === 1 ? anc : anc.parentElement).closest('[data-h]');
     const keep = id => { const h = st.M.hunks[id]; return h ? isNew(h) : true; };
@@ -4857,7 +4957,9 @@ function wire() {
       if (host && !box.querySelector('[data-h]')) for (const x of $$(keep(+host.dataset.h) ? '.d' : '.i', box)) x.remove();
       for (const h of $$('[data-h]', box)) for (const x of $$(keep(+h.dataset.h) ? '.d' : '.i', h)) x.remove();
     }
-    for (const x of $$('.mvtag,.wsm,.ctl,.pm', box)) x.remove();
+    // (a hidden character's badge holds the character, which stays: the move tags and the marks for spacing and
+    // paragraph breaks are no text)
+    for (const x of $$('.mvtag,.wsm,.pm', box)) x.remove();
     // A line break its writer put there is an empty block on screen (.nl). It is copied as one line break, also where
     // several meet (around a version left out), and none where it meets the end of a paragraph, as the screen shows it.
     for (const x of $$('.nl', box)) x.replaceWith('\u2028');
