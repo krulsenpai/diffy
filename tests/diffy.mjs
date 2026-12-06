@@ -105,7 +105,7 @@ export function random(seed) {
 // on the real engine, with the page left out. They are cut when decisions() is first called, and a name the script
 // doesn't have is left out, so this module also loads with an older diffy.html (and the tests of what that one lacks
 // fail there).
-const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'boxEdit', 'swapTexts', 'putState', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo'];
+const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'boxEdit', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo'];
 const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'swapTexts', 'onSetting'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);
@@ -133,7 +133,7 @@ export function decisions() {
     'const dropToast = key => { for (let i = env.onScreen.length - 1; i >= 0; i--) if (env.onScreen[i].key === key) env.onScreen.splice(i, 1); };\n' +
     'const toast = (m, o = {}) => { const key = o.key || (o.error ? "error" : o.action ? "action" : "info"); dropToast(key); env.onScreen.push({ m, key }); if (env.onScreen.length > 3) env.onScreen.shift();\n' +
     '  env.toasts.push(m); if (o.action === "Undo") env.undoButton = o.run; };\n' + DECISION_PARTS.map(cutOut).join('\n') +
-    '\nObject.assign(S, JSON.parse(JSON.stringify(DEF)));\nreturn { ' + CALLED.map(n => n + ': typeof ' + n + ' === "function" ? ' + n + ' : undefined').join(', ') + ' };');
+    '\nObject.assign(S, JSON.parse(JSON.stringify(DEF)));\nreturn { untouched: typeof untouched === "object" ? untouched : undefined, ' + CALLED.map(n => n + ': typeof ' + n + ' === "function" ? ' + n + ' : undefined').join(', ') + ' };');
   const env = {
     st: { version: 1, M: null, dec: new Map(), undo: [], redo: [], cur: -1, listLimit: 400, screen: 'compose', names: { a: '', b: '' }, loaded: { a: '', b: '' } },
     S: {}, ta: { value: '' }, tb: { value: '' }, toasts: [], onScreen: [], undoButton: null,

@@ -2,6 +2,13 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.1
+
+"Try an example" puts the example's two drafts in the boxes, so a first look shows where your own texts go. Ctrl+Z brings back a text that the example, a file, a paste or Clear replaced.
+
+- **"Try an example" fills the two boxes, and Compare shows what changed.** The button used to jump straight to the comparison, so a first look never showed where the two texts go. Now the example's two drafts appear in the boxes first. A link to the example (an address ending in `#example`) still opens straight onto the comparison.
+- **Ctrl+Z brings back a text that the example, a file, a paste or Clear replaced.** The message's Undo always did, but with nothing decided yet, Ctrl+Z said "Nothing to undo.", and with the cursor in the box it did nothing at all. Now Ctrl+Z brings the text back too, also with the cursor in the box until you type there, and Ctrl+Y puts the new one in again.
+
 ## 1.1.0
 
 Diffy opens LibreOffice and OpenOffice documents, and copying the final text by hand keeps its invisible marks and no-break spaces.

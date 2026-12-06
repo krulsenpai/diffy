@@ -43,7 +43,7 @@ Diffy never receives your text in the first place. All the work happens on your 
 
 Go through the changes one at a time and accept or reject each, the way you would with tracked changes in Word. A yellow dot marks a change that can alter the meaning. When you are done, open **Final** to copy or download the finished text.
 
-Just curious? [Open the built-in example](https://krulsenpai.github.io/diffy/diffy.html#example), or press **Try an example** on the first screen.
+Just curious? [Open the built-in example](https://krulsenpai.github.io/diffy/diffy.html#example), or press **Try an example** on the first screen, then **Compare**.
 
 If you like the keyboard: `J` `K` move between changes · `A` `R` accept or reject · `F` next flag · `G` other end of a move · `1` `2` `3` switch views · `?` everything else
 

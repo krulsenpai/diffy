@@ -1474,6 +1474,53 @@ test('decisions: another text in a box, a comparison setting or Swap starts over
   }
 });
 
+test('decisions: with nothing decided, Ctrl+Z brings back the text that the example, a file or Clear put in its place', () => {
+  // (the message's Undo did, but Ctrl+Z said "Nothing to undo.": the fresh start went into the undo history only when
+  // something had been decided)
+  for (const [what, act, msg] of [
+    ['the example', d => d.setTexts({ a: EX_A, b: EX_B }, { a: 'Lighthouse · draft 1', b: 'Lighthouse · draft 2' }, 'Loaded the example.'), 'Loaded the example.'],
+    ['a file', d => d.setTexts({ b: 'Another text altogether.\n' }, { b: 'other.txt' }, 'Loaded other.txt'), 'Loaded other.txt'],
+    ['Clear', d => d.setTexts({ a: '' }, {}, 'Cleared the original.'), 'Cleared the original.'],
+  ]) for (const how of ['Ctrl+Z', 'the message\'s Undo']) {
+    const d = decisions(); d.set('My first draft.\n', 'My second draft.\n'); d.ensureModel();
+    const before = stateOf(d), names = JSON.stringify(d.st.names);
+    act(d);
+    const after = stateOf(d), namesAfter = JSON.stringify(d.st.names);
+    assert.equal(d.toasts.at(-1), msg, what);
+    if (how === 'Ctrl+Z') d.undo(); else d.pressUndo();
+    assert.deepEqual([stateOf(d), JSON.stringify(d.st.names), d.toasts.at(-1)], [before, names, 'Undone.'], what + ', ' + how);
+    d.redo(); assert.deepEqual([stateOf(d), JSON.stringify(d.st.names)], [after, namesAfter], what + ', ' + how + ', then Ctrl+Y');
+  }
+  // into empty boxes nothing is lost, and the start is no step, so that Ctrl+Z after typing there can't take it all out
+  const d = decisions(); d.setTexts({ a: EX_A, b: EX_B }, {}, 'Loaded the example.'); d.undo();
+  assert.deepEqual([d.ta.value === EX_A, d.toasts.at(-1)], [true, 'Nothing to undo.']);
+});
+
+test('decisions: the same text put in again, with nothing decided, is no step of its own for Ctrl+Z', () => {
+  // ("Try an example" pressed twice, or Clear on a box already empty: the first Ctrl+Z said "Undone." and changed nothing)
+  for (const [what, again] of [
+    ['the same texts again', d => d.setTexts({ a: EX_A, b: '' }, {}, 'Loaded again.')],
+    ['Clear on an empty box', d => d.setTexts({ b: '' }, {}, 'Cleared the revised text.')],
+  ]) {
+    const d = decisions(); d.set('My first draft.\n', 'My second draft.\n'); d.ensureModel();
+    const before = stateOf(d);
+    d.setTexts({ a: EX_A, b: '' }, {}, 'Loaded.');
+    again(d); d.undo();
+    assert.deepEqual([stateOf(d), d.toasts.at(-1)], [before, 'Undone.'], what);
+  }
+});
+
+test('decisions: Ctrl+Z in a box is Diffy\'s only while the box holds, untyped, a text Diffy changed it to', () => {
+  // (see the keys: Ctrl+Z in an untouched box is Diffy's. A box set to the text it holds keeps its own undo, as in 1.1.0)
+  const d = decisions(); d.set('one\n', 'two\n'); d.untouched.a = d.untouched.b = false; // (typed: the boxes' input marks them so)
+  d.setTexts({ a: '' }, {}, 'Cleared the original.');
+  assert.deepEqual([d.untouched.a, d.untouched.b], [true, false], 'Clear');
+  d.pressUndo();
+  assert.deepEqual([d.ta.value, d.tb.value, d.untouched.a, d.untouched.b], ['one\n', 'two\n', true, false], 'its Undo');
+  d.swapTexts();
+  assert.deepEqual([d.untouched.a, d.untouched.b], [true, true], 'Swap');
+});
+
 test('decisions: Ctrl+Z steps back through the decisions made after a fresh start, then past it, and Ctrl+Y forward again', () => {
   const d = decisions(); d.set(...MOVED); const M = d.ensureModel();
   d.decide([M.order[0]], 'acc');

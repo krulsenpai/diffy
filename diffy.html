@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.1.0: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.1.1: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7AWMFtbwl1fPygw+vusgUtXJhs9ZwSHVNTZUlrrT9Wc='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-FuxJukjB10gc7Ro3EPXcLqSAlrQrpazI4E0/1G9bGSU='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -3444,7 +3444,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.1.0', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.1.1', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3621,19 +3621,21 @@ const snapshot = () => ({ a: ta.value, b: tb.value, names: Object.assign({}, st.
 const yourDec = (n, what) => 'Your ' + pl(n, 'decision') + (n === 1 ? ' is ' : ' are ') + what + '.';
 // A fresh start: the decisions made on the last comparison are cleared, and the start goes into the undo history as one
 // step that holds the state before it (snap), so that Ctrl+Z brings all of it back (see undo). Returns that step, or
-// null when nothing was decided and nothing could be undone.
-function startOver(snap) {
-  st.dec = new Map(); st.redo = []; st.undo = snap.dec.size || snap.undo.length ? [{ state: snap }] : [];
+// null when nothing was decided, nothing could be undone and no text was lost (lost: a text the user had is gone).
+function startOver(snap, lost) {
+  st.dec = new Map(); st.redo = []; st.undo = lost || snap.dec.size || snap.undo.length ? [{ state: snap }] : [];
   dropToast('undo'); dropToast('text'); dropToast('done'); // ("Every shown change is reviewed" is no longer true)
   return st.undo[0] || null;
 }
 // Another text put in a box (a file, a paste, the example, a box cleared) is another document: Diffy starts over, as
 // it does when a comparison setting is switched or the texts are swapped. texts, names: by side, 'a' or 'b'.
 function setTexts(texts, names, msg) {
-  const snap = snapshot(), sides = Object.keys(texts);
-  for (const side of sides) { (side === 'a' ? ta : tb).value = texts[side]; st.names[side] = names[side] || ''; st.loaded[side] = names[side] ? texts[side] : ''; }
-  const step = startOver(snap); st.version++; updateCounts(); updateLive();
-  replaced(snap, msg, sides.length === 1 ? sides[0] : '', step);
+  const snap = snapshot(), sides = Object.keys(texts), one = sides.length === 1 ? sides[0] : '';
+  for (const side of sides) { setBox(side, texts[side]); st.names[side] = names[side] || ''; st.loaded[side] = names[side] ? texts[side] : ''; }
+  // (boxes that hold the same texts again, with nothing decided, start nothing new: the undo history stays as it was)
+  const step = snap.dec.size || sides.some(s => (s === 'a' ? ta : tb).value !== snap[s]) ? startOver(snap, lostText(snap, one)) : null;
+  st.version++; updateCounts(); updateLive();
+  replaced(snap, msg, one, step);
 }
 // The whole text of a box typed over or deleted is another text too (was: what the box held)
 function typedOver(side, was, what) {
@@ -3650,6 +3652,16 @@ function typedOver(side, was, what) {
 // the texts the browser put there, so that its undo and redo go on working.
 // boxBefore: what each box held before the edit, or null once the edit has started over.
 const boxBefore = { a: '', b: '' };
+// untouched: whether each box holds a text Diffy put there (or nothing yet), untyped since. Its own undo has nothing
+// to undo then, so Ctrl+Z and Ctrl+Y in it are Diffy's (see the keys).
+const untouched = { a: true, b: true };
+// puts a text in a box, which is untouched if its text changes. (One set to the text it holds keeps its mark, and
+// Ctrl+Z there stays the box's own, as before.)
+function setBox(side, text) {
+  const box = side === 'a' ? ta : tb, was = box.value;
+  box.value = text;
+  if (box.value !== was) untouched[side] = true;
+}
 function boxEdit(side, area, e) {
   if (e) {
     const was = boxBefore[side] = area.value;
@@ -3665,7 +3677,7 @@ function boxEdit(side, area, e) {
 // and so is the other box's text: Swap starts over
 function swapTexts() {
   const snap = snapshot();
-  ta.value = snap.b; tb.value = snap.a;
+  setBox('a', snap.b); setBox('b', snap.a);
   st.names = { a: snap.names.b, b: snap.names.a }; st.loaded = { a: snap.loaded.b, b: snap.loaded.a };
   const step = startOver(snap); st.version++; updateCounts(); updateLive();
   if (snap.dec.size) replaced(snap, 'Swapped.', '', step);
@@ -3673,7 +3685,7 @@ function swapTexts() {
 // puts a state back (see snapshot) and shows it. kept: the boxes hold its texts already, and are left alone (a text set
 // in a box ends the browser's own undo and redo there)
 function putState(s, kept) {
-  if (!kept) { ta.value = s.a; tb.value = s.b; }
+  if (!kept) { setBox('a', s.a); setBox('b', s.b); }
   st.names = s.names; st.loaded = s.loaded;
   Object.assign(S, s.opt); save();
   st.M = s.M; st.dec = s.dec; st.undo = s.undo; st.redo = s.redo; st.cur = -1; st.version++;
@@ -3682,14 +3694,14 @@ function putState(s, kept) {
   else if (ta.value.trim() && tb.value.trim()) safely(() => { ensureModel(); renderAll(); });
   else showCompose();
 }
-// Replacing text, or starting over, never loses anything silently: the message offers Undo. After a fresh start it
-// undoes that step, as Ctrl+Z does; after a text replaced with nothing decided, it puts the texts back.
+// whether a text the user had is gone: from the box on that side, or from either (side '')
+const lostText = (snap, side) => side ? !!snap[side].trim() && snap[side] !== (side === 'a' ? ta : tb).value : lostText(snap, 'a') || lostText(snap, 'b');
+// Replacing text, or starting over, never loses anything silently: the message offers Undo, which undoes the fresh
+// start (step: every start with something to lose is one), as Ctrl+Z does
 function replaced(snap, msg, side, step) {
-  const lost = side ? (side === 'a' ? snap.a : snap.b).trim() && (side === 'a' ? snap.a !== ta.value : snap.b !== tb.value) : (snap.a.trim() && snap.a !== ta.value) || (snap.b.trim() && snap.b !== tb.value);
-  const n = step ? snap.dec.size : 0;
+  const n = snap.dec.size;
   if (n) msg = (msg ? msg + (/[.!?]$/.test(msg) ? ' ' : '. ') : '') + yourDec(n, 'cleared');
-  const run = step ? () => { if (st.undo[st.undo.length - 1] === step) undo(); } : () => { putState(snap); toast('Your texts are back.'); };
-  if (lost || n) toast(msg, { action: 'Undo', key: 'text', run }); else if (msg) toast(msg);
+  if (lostText(snap, side) || n) toast(msg, { action: 'Undo', key: 'text', run: () => { if (st.undo[st.undo.length - 1] === step) undo(); } }); else if (msg) toast(msg);
 }
 
 /* ---------- comparing ---------- */
@@ -4815,7 +4827,7 @@ function openHelp() {
     [['J'], 'Next change'], [['K'], 'Previous change'], [['F'], 'Next flagged change'], [['Shift', 'F'], 'Previous flagged change'],
     [['A'], 'Accept (use the revised wording), then go to the next open change'], [['R'], 'Reject (keep the original wording), then go to the next open change'],
     [['U'], 'Clear the decision'], [['Shift', 'A'], 'Accept every shown change'], [['Shift', 'R'], 'Reject every shown change'],
-    [[mod, 'Z'], 'Undo a decision, or bring back decisions that were cleared'], [[mod, 'Shift', 'Z'], 'Redo (also ' + mod + '+Y)'], [['1'], 'Inline view'], [['2'], 'Side-by-side view'], [['3'], 'Final text'],
+    [[mod, 'Z'], 'Undo a decision, or bring back decisions that were cleared or a text that was replaced'], [[mod, 'Shift', 'Z'], 'Redo (also ' + mod + '+Y)'], [['1'], 'Inline view'], [['2'], 'Side-by-side view'], [['3'], 'Final text'],
     [['G'], 'Go to the other end of a moved passage'], [['L'], 'Show or hide the review panel'], [['M'], 'Show “Meaning only”, and back to the filters you had'], [['E'], 'Edit the texts'], [['C'], 'Copy the final text'],
     [[mod, '↵'], 'Compare'], [[mod, 'V'], 'With no box selected: fill the next empty one, then compare'], [['Esc'], 'Close the panel, card, menu or dialog'],
   ];
@@ -4868,9 +4880,11 @@ function togglePanel() {
 const EX_A = 'The Lighthouse Proposal\n\nIn 2019, the town council commissioned a study of the old lighthouse on Gull Point. The report found that the structure was sound, but that repairs would cost roughly 12 percent more than the original estimate. Some members argued that the building should be sold to a private buyer. Others felt it was probably worth keeping as a museum.\n\nDr. Maria Okafor, who led the study, said the council "may want to act before winter." She did not expect the colour of the tower to change, and she noted that the lamp room had never recieved proper maintenance. The damage occured slowly over many years.\n\nThe committee will approve the funding if the community supports it. Volunteers have already offered to paint the railings. A public meeting is scheduled for March 4, and everyone is welcome to attend.\n';
 const EX_B = 'The Lighthouse Proposal\n\nIn 2019, the town council commissioned a study of the old lighthouse on Gull Point. The report found that the structure was sound, but that repairs would cost roughly 15 percent more than the original estimate. All members argued that the building should be sold to a private buyer. Others felt it was worth keeping as a museum.\n\nDr. Marta Okafor, who led the study, said the council “must act before winter.” She didn\'t expect the color of the tower to change, and she noted that the lamp room had never received proper maintenance.\n\nThe damage occurred slowly, over many years, and was largely invisible from the shore.\n\nA public meeting is scheduled for March 14, and everyone is welcome to attend. The committee will not approve the funding unless the community supports it. Volunteers have already offered to paint the railings.\n';
 
-function loadExample() {
-  setTexts({ a: EX_A, b: EX_B }, { a: 'Lighthouse · draft 1', b: 'Lighthouse · draft 2' }, 'Loaded the example.');
-  compareNow();
+// The button puts the example's two drafts in the boxes, so that a first look shows where the texts go, and Compare
+// shows what changed. An address ending in "#example" opens straight onto the comparison (now).
+function loadExample(now) {
+  setTexts({ a: EX_A, b: EX_B }, { a: 'Lighthouse · draft 1', b: 'Lighthouse · draft 2' }, 'Loaded the example.' + (now ? '' : ' Press Compare to see what changed.'));
+  if (now) compareNow();
 }
 
 /* ---------- wiring ---------- */
@@ -4879,10 +4893,10 @@ function wire() {
   // and redo (see boxEdit)
   for (const [side, area] of [['a', ta], ['b', tb]]) {
     area.addEventListener('beforeinput', e => boxEdit(side, area, e));
-    area.addEventListener('input', () => { boxEdit(side, area, null); textChanged(); });
+    area.addEventListener('input', () => { untouched[side] = false; boxEdit(side, area, null); textChanged(); });
   }
   $('#compareBtn').addEventListener('click', compareNow);
-  $('#exampleBtn').addEventListener('click', loadExample);
+  $('#exampleBtn').addEventListener('click', () => loadExample(false));
   $('#swapBtn').addEventListener('click', swapTexts);
   for (const cardEl of [$('#cardA'), $('#cardB')]) {
     const side = cardEl.dataset.side, area = side === 'a' ? ta : tb, label = side === 'a' ? 'original' : 'revised text';
@@ -5109,8 +5123,10 @@ function wire() {
       return;
     }
     // Undo and Redo work on both screens and in Settings, where a fresh start can begin; not in a text box, which has
-    // its own (Diffy follows it: see boxEdit), nor behind another dialog
-    if (mod && !typing && /^[zy]$/i.test(e.key) && (!st.modal || st.modal.querySelector('[data-set]'))) { e.preventDefault(); /y/i.test(e.key) || e.shiftKey ? redo() : undo(); return; }
+    // its own (Diffy follows it: see boxEdit), unless the box is untouched (its own has nothing to undo then); nor
+    // behind another dialog
+    const box = tg === ta ? 'a' : tg === tb ? 'b' : '';
+    if (mod && (!typing || (box && untouched[box])) && /^[zy]$/i.test(e.key) && (!st.modal || st.modal.querySelector('[data-set]'))) { e.preventDefault(); /y/i.test(e.key) || e.shiftKey ? redo() : undo(); return; }
     if (st.modal) return; // nothing else acts behind an open dialog, Compare included
     if (mod && e.key === 'Enter') { e.preventDefault(); compareNow(); return; }
     if (typing) return;
@@ -5164,7 +5180,7 @@ wire();
 try { history.replaceState({ diffy: 'compose' }, ''); } catch (e) { /* sandboxed: fine */ }
 // An address ending in "#example" opens straight onto the built-in example. (The part after # stays in the browser:
 // it is never sent to a server.)
-if (location.hash === '#example') loadExample();
+if (location.hash === '#example') loadExample(true);
 // a copy opened from a file never shows the note, and only that copy is "offline": on a website the button says "Private"
 if (ONLINE) { $('#onlineNote').hidden = false; $('#privBtn span').textContent = 'Private'; }
 updateCounts();
