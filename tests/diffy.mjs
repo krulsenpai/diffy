@@ -107,7 +107,7 @@ export function random(seed) {
 // fail there).
 // The button "Try an example" (loadExample) and the line beside Compare (updateLive, as liveLine: what it shows is in
 // live.innerHTML) are cut out with them.
-const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'boxEdit', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
+const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'boxEdit', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
 const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);

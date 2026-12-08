@@ -2,6 +2,14 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.3
+
+Undo keeps more of your typing, a downloaded redline prints its flags, and Diffy uses less memory.
+
+- **Undo keeps what you typed in the other box.** If you opened a file into one box, pasted into it or cleared it, and then typed in the other box, Undo put both boxes back as they were. Your typing disappeared until you redid it, and a Swap then lost it for good. Now Undo puts back only the replaced text. Where Undo brings back, or takes away, changes you had accepted or rejected, it still puts both texts back as they were, so that each decision is on the very change it was made on, and Ctrl+Y brings your typing back.
+- **A downloaded redline prints its yellow flags.** Printed with the browser's usual settings, which leave out background colours, the redline file lost its flag marks and its red and green shading. Now it keeps them, as Diffy's own Print always did.
+- **Diffy uses less memory, and typing in a long text is lighter.** Each comparison Diffy keeps for Undo takes about 14 % less memory, and a pause in your typing no longer counts the words of the other box again.
+
 ## 1.1.2
 
 Four small fixes to Undo and to the notes around Compare.

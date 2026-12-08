@@ -58,6 +58,16 @@ test('the browser is asked not to remember the texts, and writing assistants and
   assert.ok(script.includes('<!doctype html><html lang="en" data-theme="light" translate="no">'), 'the exported redline');
 });
 
+test('the marks keep their colours on paper, in Diffy and in the exported redline', () => {
+  // (the rule stood among the print styles only, which the redline doesn't take: printed with the print window's default,
+  // no background graphics, the redline lost its flag dots and underlines and its tints)
+  const marks = html.slice(html.indexOf('/* @redline-start'), html.indexOf('/* @redline-end */')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = /([^{}]*)\{[^}]*\bprint-color-adjust:exact/.exec(marks);
+  assert.ok(rule, 'a print-color-adjust rule among the marks the redline takes');
+  const sels = rule[1].split(',').map(s => s.trim());
+  for (const sel of ['.h .d', '.h .i', '.h.fl', '.mvtag', '.ctl']) assert.ok(sels.includes(sel), sel);
+});
+
 test('printing uses the light palette whatever the theme', () => {
   // the print rules must outrank the hand-picked dark theme, :root[data-oled][data-theme="dark"], and set the text colour again
   const print = /@media print\{\s*(?:\/\*[\s\S]*?\*\/\s*)?(:root\S*)\{([^}]*)\}/.exec(html);
@@ -1741,6 +1751,48 @@ test('decisions: Ctrl+Z in a box brings back no decisions that a comparison sett
   }
   d.undo(); d.undo(); d.ensureModel();
   assert.deepEqual([stateOf(d), finalOf(d)], [before, final]);
+});
+
+test('decisions: Undo puts back the box that was replaced and leaves the typing in the other, unless decisions are involved', () => {
+  // (Undo put back both boxes: typing done in the other box since went into Ctrl+Y, and a Swap then lost it for good)
+  const typed = RENT[1] + 'Pets are welcome.\n', a2 = 'The rent is 10 euros a week.\n';
+  for (const how of ['a file', 'Clear']) {
+    const d = decisions(); d.set(...RENT); d.ensureModel();
+    if (how === 'a file') d.setTexts({ a: a2 }, { a: 'week.txt' }, 'Loaded week.txt'); else d.setTexts({ a: '' }, {}, 'Cleared the original.');
+    d.ensureModel(); d.set(d.ta.value, typed); d.ensureModel();
+    d.pressUndo(); d.ensureModel();
+    assert.deepEqual([d.ta.value, d.tb.value, d.st.names.a, messages(d).at(-1)], [RENT[0], typed, '', 'Undone.'], how + ', its Undo');
+    d.redo(); d.ensureModel();
+    assert.deepEqual([d.ta.value, d.tb.value, d.st.names.a], [how === 'a file' ? a2 : '', typed, how === 'a file' ? 'week.txt' : ''], how + ', Ctrl+Y');
+    d.undo(); d.swapTexts();
+    assert.deepEqual([d.ta.value, d.tb.value], [typed, RENT[0]], how + ', Ctrl+Z, then Swap');
+  }
+  // With decisions, both texts go back as they were, so that each decision is on the very change it was made on, and
+  // Ctrl+Y brings back what was typed. (Kept typing would be compared as an edit, and a change only like the decided one,
+  // elsewhere, could take its decision: the review of 1.1.3.)
+  const e = rejected(), was = decided(e), final = finalOf(e);
+  e.setTexts({ a: a2 }, { a: 'week.txt' }, 'Loaded week.txt'); e.ensureModel(); e.set(e.ta.value, typed); e.ensureModel();
+  e.pressUndo(); e.ensureModel();
+  assert.deepEqual([e.ta.value, e.tb.value, decided(e), finalOf(e), messages(e).at(-1)], [RENT[0], RENT[1], was, final, 'Undone. Your 1 decision is back.'], 'decided, its Undo');
+  e.redo(); e.ensureModel();
+  assert.deepEqual([e.ta.value, e.tb.value, e.st.dec.size], [a2, typed, 0], 'decided, Ctrl+Y');
+  const T = ['We pay 10 now.\n\nWe pay 10 later.\n', 'We pay 12 now.\n\nWe pay 10 later.\n'], t = decisions(); t.set(...T);
+  t.decide([t.ensureModel().order[0]], 'rej');
+  t.setTexts({ a: 'Something else.\n' }, {}, 'Pasted.'); t.ensureModel(); t.set(t.ta.value, 'We pay 10 now.\n\nWe pay 12 later.\n'); t.ensureModel();
+  t.undo(); t.ensureModel();
+  const where = d => [...d.st.dec].map(([id, v]) => 'paragraph ' + (d.st.M.B.toks[d.st.M.hunks[id].b[0]].p + 1) + ': ' + v);
+  assert.deepEqual([t.tb.value, where(t)], [T[1], ['paragraph 1: rej']], 'a change like the decided one, elsewhere');
+  // a setting switched replaced no box: with nothing decided, Ctrl+Z puts the setting back and leaves both boxes as they
+  // are; with a decision, both texts go back too
+  const s = decisions(); s.set(...RENT); s.ensureModel();
+  s.setTexts({ a: a2 }, {}, 'Pasted.'); s.ensureModel(); // (a start, so that the setting switched next is a step too)
+  switchTo(s, 'moves', false); s.set(s.ta.value, typed); s.ensureModel();
+  s.undo(); s.ensureModel();
+  assert.deepEqual([s.S.moves, s.ta.value, s.tb.value], [true, a2, typed], 'a setting switched, nothing decided');
+  const r = rejected();
+  switchTo(r, 'moves', false); r.set(r.ta.value, typed); r.ensureModel();
+  r.undo(); r.ensureModel();
+  assert.deepEqual([r.S.moves, r.tb.value, decided(r)], [true, RENT[1], was], 'a setting switched, decided');
 });
 
 test('decisions: the whole text of a box pasted over itself starts over once, and Ctrl+Z and Ctrl+Y outside the box keep it', () => {
