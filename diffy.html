@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.1.3: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.1.4: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mTDUjndZXTonbU5v3K48dGdOpAwz4MYfLVn4qBgTWek='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UNpveczIx+E7ojsZtZE0jNB33+QEZe4TMXQbEzp1dp4='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -2850,6 +2850,57 @@ function charRatio(x, y) {
   return same / Math.max(1, Math.max(x.length, y.length));
 }
 
+/* ---------- the same text, edited ---------- */
+// An edit of a text, from what it was (s0) to what it is (s1), as one stretch: [x, y0, y1, lo0, hi0, lo1, hi1]. Old
+// [x, y0) became new [x, y1), and the text before it and after it is the same in both. An edit beside text that
+// repeats it could as well stand anywhere along the repeat ("Pay 12 now. Pay 12 now." → "Pay 12 now.": which one
+// went?), so [lo0, hi0) and [lo1, hi1) widen it, on each side, to every place it could stand. null: the repeat goes on
+// too long to tell.
+const SLIDE_MAX = 20000;
+function editOf(s0, s1) {
+  const lim = Math.min(s0.length, s1.length); let x = 0, k = 0;
+  while (x < lim && s0.charCodeAt(x) === s1.charCodeAt(x)) x++;
+  while (k < lim - x && s0.charCodeAt(s0.length - 1 - k) === s1.charCodeAt(s1.length - 1 - k)) k++;
+  const y0 = s0.length - k, y1 = s1.length - k;
+  const widen = (s, y) => {
+    const w = y - x; let lo = x, hi = y;
+    if (w) {
+      while (lo > 0 && s.charCodeAt(lo - 1) === s.charCodeAt(lo - 1 + w)) if (y - --lo > SLIDE_MAX) return null;
+      while (hi < s.length && s.charCodeAt(hi - w) === s.charCodeAt(hi)) if (++hi - x > SLIDE_MAX) return null;
+    }
+    return [lo, hi];
+  };
+  const r0 = widen(s0, y0), r1 = widen(s1, y1);
+  return r0 && r1 ? [x, y0, y1, r0[0], r0[1], r1[0], r1[1]] : null;
+}
+const own = t => t.kind === K_PB || t.kind === K_EOF ? t.sep : t.t;
+// Where each token of a text stands once it is edited (D1: the edited text, read with the same settings), followed
+// through the edits made (see editOf), in turn: its index there, or -1 where an edit touched its characters, or could
+// have. (No edits given: the text wasn't seen as it was typed, so none can be followed.) The space in front of a token
+// is no part of it, so a word typed beside another leaves that one as it was.
+function tokenMap(D0, D1, edits) {
+  const n = D0.toks.length, out = new Int32Array(n).fill(-1);
+  if (D0.text === D1.text) { for (let i = 0; i < n; i++) out[i] = i; return out; }
+  if (!edits || edits.includes(null)) return out;
+  const at = new Map(); let o = D1.lead.length; // each token of D1 by where its own characters start
+  D1.toks.forEach((t, j) => { o += t.pre.length; at.set(o, j); o += own(t).length; });
+  o = D0.lead.length;
+  D0.toks.forEach((t, i) => {
+    let c = o + t.pre.length, e = c + own(t).length; o = e;
+    for (const [x, y0, y1, lo0, hi0, lo1, hi1] of edits) {
+      if (c < hi0 && e > lo0) return;                          // in what an edit took out, or could have
+      if (c >= y0) { c += y1 - y0; e += y1 - y0; }              // after it (a token astride it was taken out)
+      if (c < hi1 && e > lo1) return;                          // in what it put in, or could have
+    }
+    const j = at.get(c), u = j != null ? D1.toks[j] : null;
+    if (u && u.kind === t.kind && u.t === t.t && own(u).length === e - c) out[i] = j;
+  });
+  // A paragraph break whose blank lines an edit touched is still the same break where the words on its two sides are,
+  // still on the two sides of one break: a blank line added to it or taken from it leaves it as it was.
+  D0.toks.forEach((t, i) => { if (t.kind === K_PB && out[i] < 0 && out[i - 1] >= 0 && out[i + 1] === out[i - 1] + 2 && D1.toks[out[i - 1] + 1].kind === K_PB) out[i] = out[i - 1] + 1; });
+  return out;
+}
+
 /* ---------- side-by-side rows ---------- */
 function computeRows(items, A, B) {
   const edges = [];
@@ -3435,7 +3486,7 @@ function spanOf(M, h) {
 
 return {
   K: { W: K_W, N: K_N, P: K_P, PB: K_PB, EOF: K_EOF, M: K_M }, CATS, TIERS, FLAG_ORDER,
-  compare, merge, critic, docStats, countWords, countDoc, charDiff, esc, vis, textOf, contextBefore, spanOf,
+  compare, merge, critic, docStats, countWords, countDoc, charDiff, esc, vis, textOf, contextBefore, spanOf, editOf, tokenMap,
   renderUnified, renderSplit,
   _t: { parseDoc }, // (for the tests)
 };
@@ -3449,7 +3500,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.1.3', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.1.4', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3637,12 +3688,13 @@ function updateLive() {
 // switched keeps them too, and so does the way back from a state that has them (see onSetting, undo and redo). Without
 // them a state holds the texts, so a tab that opens one file after another doesn't keep every comparison: put back, it
 // leaves the settings as they are (one switched since with nothing compared was no step to undo), and the texts are
-// compared again (see putState).
+// compared again (see putState). With the comparison goes the note of what was typed since it (see edited): put back
+// before the texts are compared again, a decision follows its change through that typing too.
 // whether a state holds decisions: changes decided, or decision steps Ctrl+Z or Ctrl+Y can take (each names a change of its comparison)
 const withDecisions = s => s.dec.size > 0 || s.undo.concat(s.redo).some(u => !u.state);
 function snapshot() {
   const keep = withDecisions(st);
-  return { a: ta.value, b: tb.value, names: Object.assign({}, st.names), loaded: Object.assign({}, st.loaded), opt: keep ? engineOpts() : null, M: keep ? st.M : null, dec: st.dec, undo: st.undo, redo: st.redo };
+  return { a: ta.value, b: tb.value, names: Object.assign({}, st.names), loaded: Object.assign({}, st.loaded), opt: keep ? engineOpts() : null, M: keep ? st.M : null, dec: st.dec, undo: st.undo, redo: st.redo, notes: keep ? { a: noteOf(edited.a), b: noteOf(edited.b) } : null };
 }
 const yourDec = (n, what) => 'Your ' + pl(n, 'decision') + (n === 1 ? ' is ' : ' are ') + what + '.';
 // A fresh start: the decisions made on the last comparison are cleared, and the start goes into the undo history as one
@@ -3690,6 +3742,23 @@ function setBox(side, text) {
   const box = side === 'a' ? ta : tb, was = box.value;
   box.value = text;
   if (box.value !== was) untouched[side] = true;
+  freshEdits(side);
+}
+// What was typed in each box since its text was last compared, set or put back: the text it started from, the text it
+// holds, the text before the last edit, and each edit in turn (E.editOf), so that remap can follow a change through
+// them to its new place. Typing that goes on where the last edit was is merged with it, but only where neither edit
+// could as well have stood elsewhere (sure): merged, that doubt would be lost. A state that keeps its comparison keeps
+// a copy of the note too (noteOf: see snapshot and putState).
+const edited = { a: null, b: null };
+const noteOf = L => L && { from: L.from, prev: L.prev, now: L.now, edits: L.edits.slice() };
+function freshEdits(side) { for (const s of side ? [side] : ['a', 'b']) { const v = (s === 'a' ? ta : tb).value; edited[s] = { from: v, prev: v, now: v, edits: [] }; } }
+const sure = e => !!e && e[3] === e[0] && e[4] === e[1] && e[5] === e[0] && e[6] === e[2];
+function noteEdit(side, text) {
+  const L = edited[side]; if (!L || L.now === text) return;
+  const e = E.editOf(L.now, text), last = L.edits[L.edits.length - 1], both = sure(e) && sure(last) && e[0] <= last[2] && e[1] >= last[0] && E.editOf(L.prev, text);
+  if (sure(both)) L.edits[L.edits.length - 1] = both;
+  else { L.edits.push(e); L.prev = L.now; }
+  L.now = text;
 }
 function boxEdit(side, area, e) {
   if (e) {
@@ -3720,6 +3789,8 @@ function putState(s, sides, kept) {
   if (s.opt) { Object.assign(S, s.opt); save(); }
   if (s.M) st.M = s.M;
   st.dec = s.dec; st.undo = s.undo; st.redo = s.redo; st.cur = -1; st.version++;
+  // (the note of what was typed since its comparison, where the box holds what the note says it does)
+  if (s.notes) for (const side of ['a', 'b']) { const N = s.notes[side]; if (N && N.now === (side === 'a' ? ta : tb).value) edited[side] = noteOf(N); else freshEdits(side); }
   if (st.modal && st.modal.querySelector('[data-set]')) syncSettings(st.modal); // (an open Settings dialog shows the settings put back)
   if (st.screen !== 'results') { updateCounts(); updateLive(); }
   else if (ta.value.trim() && tb.value.trim()) safely(() => { ensureModel(); renderAll(); });
@@ -3741,23 +3812,23 @@ function replaced(snap, msg, side, step, hint) {
 
 /* ---------- comparing ---------- */
 // A comparison of the texts edited by typing keeps the decisions whose changes are still there, and the undo history
-// with them. A change is known again by its words and the two words on each side of it, in each draft: the same
-// "10" → "12" in another sentence is another change, and starts undecided. An edit right beside it on one side leaves
-// the other side to know it by. A decision whose change is gone is dropped, and the message says so. (Everything else
-// that changes the comparison starts over: see setTexts.)
+// with them. A change is known again by its place: each of its words, in each draft, stands where the edit moved it
+// (E.tokenMap), and there they make up one change of the new comparison, no more and no fewer. The same "10" → "12"
+// elsewhere is another change and starts undecided, however alike the two read. A decision whose change the edit
+// touched or regrouped, or that stands in text repeated where the edit was made (no telling which copy was edited), is
+// dropped, and the message says so. (Everything else that changes the comparison starts over: see setTexts.)
 function remap(old, M) {
-  const idMap = new Map(), taken = new Set();
-  const words = (D, list) => {
-    if (!list.length) return ['', '', ''];
-    let lo = list[0], hi = list[0]; for (const t of list) { if (t < lo) lo = t; if (t > hi) hi = t; }
-    const k = i => (D.toks[i] ? D.toks[i].k : '');
-    return [k(lo - 2) + ' ' + k(lo - 1), list.map(t => D.toks[t].k).join(' '), k(hi + 1) + ' ' + k(hi + 2)];
-  };
-  // old changes matched to new ones in reading order: by the words around them on both sides, then on one side only
-  for (const part of [p => p.join('\u0002'), p => p[0] + '\u0002' + p[1], p => p[1] + '\u0002' + p[2]]) {
-    const key = (X, h) => [words(X.A, h.a), words(X.B, h.b)].map(part).join('\u0001'), pool = new Map();
-    for (const id of old.order) if (!idMap.has(id)) { const k = key(old, old.hunks[id]), l = pool.get(k); if (l) l.push(id); else pool.set(k, [id]); }
-    for (const id of M.order) if (!taken.has(id)) { const l = pool.get(key(M, M.hunks[id])); if (l && l.length) { idMap.set(l.shift(), id); taken.add(id); } }
+  // (the edits noted as they were typed, where they lead from the one text to the other. Where they don't, for a text
+  // Diffy didn't see typed, no word of that box can be followed: its decisions go, and the message says so. Taken as
+  // one edit, such a difference let a copy typed in front of a sentence take the sentence's decision.)
+  const follow = (D0, D1, L) => E.tokenMap(D0, D1, L && L.from === D0.text && L.now === D1.text ? L.edits : null);
+  const mapA = follow(old.A, M.A, edited.a), mapB = follow(old.B, M.B, edited.b), idMap = new Map(), at = new Map();
+  const place = (a, b) => a.slice().sort((p, q) => p - q).join(',') + '|' + b.slice().sort((p, q) => p - q).join(',');
+  for (const id of M.order) { const h = M.hunks[id], k = place(h.a, h.b); at.set(k, at.has(k) ? -1 : id); }
+  for (const id of old.order) {
+    const h = old.hunks[id], a = h.a.map(t => mapA[t]), b = h.b.map(t => mapB[t]);
+    if (a.includes(-1) || b.includes(-1)) continue;
+    const to = at.get(place(a, b)); if (to >= 0) idMap.set(id, to);
   }
   const dec = new Map(); let lost = 0;
   for (const [id, v] of st.dec) { if (idMap.has(id)) dec.set(idMap.get(id), v); else lost++; }
@@ -3775,12 +3846,13 @@ function ensureModel() {
   if (st.M && st.M.version === st.version) return st.M;
   const old = st.M, opt = engineOpts(), same = !!old && sameOpts(old.opt, opt);
   // the same texts with the same settings are the same comparison: nothing to compare again, nothing to carry over
-  if (same && old.A.text === ta.value && old.B.text === tb.value) { old.version = st.version; return old; }
+  if (same && old.A.text === ta.value && old.B.text === tb.value) { old.version = st.version; freshEdits(); return old; }
   const M = E.compare(ta.value, tb.value, opt);
   M.version = st.version;
   // (decisions only reach here with texts edited by typing: whatever else changed the comparison started over already,
   // and a fresh start keeps its own comparison in the undo history: see startOver)
   if (same && (st.dec.size || st.undo.length || st.redo.length)) remap(old, M);
+  freshEdits();
   st.cur = -1; st.listLimit = 400; st.insightsFor = null;
   st.M = M;
   return M;
@@ -4936,7 +5008,8 @@ function wire() {
   // and redo (see boxEdit)
   for (const [side, area] of [['a', ta], ['b', tb]]) {
     area.addEventListener('beforeinput', e => boxEdit(side, area, e));
-    area.addEventListener('input', () => { untouched[side] = false; boxEdit(side, area, null); textChanged(); });
+    // (noted after boxEdit: a fresh start it makes keeps the note as it stood before this edit, with the text before it)
+    area.addEventListener('input', () => { untouched[side] = false; boxEdit(side, area, null); noteEdit(side, area.value); textChanged(); });
   }
   $('#compareBtn').addEventListener('click', compareNow);
   $('#exampleBtn').addEventListener('click', () => loadExample(false));

@@ -107,8 +107,8 @@ export function random(seed) {
 // fail there).
 // The button "Try an example" (loadExample) and the line beside Compare (updateLive, as liveLine: what it shows is in
 // live.innerHTML) are cut out with them.
-const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'boxEdit', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
-const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
+const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
+const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'noteEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);
   if (!m) return '';
@@ -140,5 +140,10 @@ export function decisions() {
     st: { version: 1, M: null, dec: new Map(), undo: [], redo: [], cur: -1, listLimit: 400, screen: 'compose', names: { a: '', b: '' }, loaded: { a: '', b: '' } },
     S: {}, ta: { value: '' }, tb: { value: '' }, live: { innerHTML: '' }, toasts: [], onScreen: [], undoButton: null,
   };
-  return Object.assign(make(Engine, env), env, { set(a, b) { env.ta.value = a; env.tb.value = b; env.st.version++; }, pressUndo() { env.undoButton(); } });
+  // set(a, b): the boxes typed into, each box that changes as one edit, which the page notes as it is typed (noteEdit)
+  const parts = make(Engine, env);
+  return Object.assign(parts, env, {
+    set(a, b) { for (const [side, box, v] of [['a', env.ta, a], ['b', env.tb, b]]) if (box.value !== v) { box.value = v; if (parts.noteEdit) parts.noteEdit(side, v); } env.st.version++; },
+    pressUndo() { env.undoButton(); },
+  });
 }

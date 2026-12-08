@@ -1640,14 +1640,136 @@ test('decisions: a typed edit does not hand a decision to an identical change el
   assert.equal(d.toasts.at(-1), '1 decision no longer applies: that change is gone or regrouped.');
 });
 
+test('decisions: a decision follows its change through typed edits, also where the same edit is made more than once', () => {
+  // A change was known by its words and the two words around it, and changes known the same way were taken in reading
+  // order: a decision could pass to another of them, silently, and the change it was made on was undecided again.
+  const A = 'Pay 10 now. Pay 10 now. Pay 10 now.\n';
+  const where = d => [...d.st.dec].map(([id, v]) => v + ' on sentence ' + (1 + d.st.M.B.units.slice(0, d.st.M.B.toks[d.st.M.hunks[id].b[0]].u).filter(u => u.kind === 's').length));
+  const type = (d, ...steps) => { for (const b of steps) { d.set(d.ta.value, b); d.ensureModel(); } }; // (a pause after each: a comparison)
+  const lost = d => d.toasts.filter(t => /no longer appl/.test(t)).length;
+  // the same edit typed in front of the one rejected: the rejection stays where it was made
+  let d = decisions(); d.set(A, 'Pay 10 now. Pay 10 now. Pay 12 now.\n'); d.decide([d.ensureModel().order[0]], 'rej');
+  type(d, 'Pay 10 now. Pay 1 now. Pay 12 now.\n', 'Pay 10 now. Pay 12 now. Pay 12 now.\n');
+  assert.deepEqual([where(d), finalOf(d), lost(d)], [['rej on sentence 3'], 'Pay 10 now. Pay 12 now. Pay 10 now.\n', 0], 'a twin typed in front');
+  // the change rejected typed away: its decision goes, and the message says so (its twin stays undecided)
+  d = decisions(); d.set(A, 'Pay 10 now. Pay 12 now. Pay 12 now.\n'); d.decide([d.ensureModel().order[0]], 'rej');
+  type(d, 'Pay 10 now. Pay 1 now. Pay 12 now.\n', 'Pay 10 now. Pay 10 now. Pay 12 now.\n');
+  assert.deepEqual([where(d), lost(d)], [[], 1], 'the change decided typed away');
+  // an undecided twin in front of it typed away: the decision stays
+  d = decisions(); d.set(A, 'Pay 10 now. Pay 12 now. Pay 12 now.\n'); d.decide([d.ensureModel().order[1]], 'rej');
+  type(d, 'Pay 10 now. Pay 1 now. Pay 12 now.\n', 'Pay 10 now. Pay 10 now. Pay 12 now.\n');
+  assert.deepEqual([where(d), lost(d)], [['rej on sentence 3'], 0], 'an undecided twin typed away');
+  // one edit over two places (a paste): the decision goes, with the message
+  d = decisions(); d.set('We pay 10 now. We pay 10 later.\n', 'We pay 12 now. We pay 10 later.\n'); d.decide([d.ensureModel().order[0]], 'rej');
+  type(d, 'We pay 10 now. We pay 12 later.\n');
+  assert.deepEqual([where(d), lost(d)], [[], 1], 'one edit over two places');
+  // a copy of the sentence typed in front of it: no telling which one is new, so the decision goes, with the message
+  d = decisions(); d.set('Pay 10 now. Then stop.\n', 'Pay 12 now. Then stop.\n'); d.decide([d.ensureModel().order[0]], 'rej');
+  type(d, 'Pay 12 now. Pay 12 now. Then stop.\n');
+  assert.deepEqual([where(d), lost(d)], [[], 1], 'a copy typed in front');
+});
+
+test('decisions: a fresh start undone before the texts were compared again keeps the note of what was typed', () => {
+  // Undoing a fresh start puts back a comparison, and texts typed since it. With no note of how they were typed, the
+  // difference taken as one edit let a copy typed in front of a sentence take the sentence's decision, silently (1.1.3
+  // did that even with no fresh start). With the note, the decision goes as it does with no fresh start: this edit
+  // regroups its change, and the message says so.
+  const A = 'Pay 10 now. Pay 10 now. Pay 10 now. Then stop.\n', B = 'Pay 12 now. Pay 12 now. Pay 12 now. Then stop.\n';
+  for (const start of ['Swap', 'a setting', 'a file']) {
+    const d = decisions(); d.set(A, B); d.decide([d.ensureModel().order[0]], 'rej');
+    // typed with no comparison in between (long texts): a copy in front, then "stop" made "go"
+    d.set(A, 'Pay 12 now. ' + B); d.set(A, 'Pay 12 now. ' + B.replace('stop', 'go'));
+    if (start === 'Swap') d.swapTexts(); else if (start === 'a setting') switchTo(d, 'moves', false); else d.setTexts({ a: 'Other.\n' }, { a: 'other.txt' }, 'Opened other.txt');
+    d.undo(); d.ensureModel();
+    assert.deepEqual([d.st.dec.size, d.toasts.filter(t => /no longer appl/.test(t)).length], [0, 1], start);
+  }
+});
+
+test('decisions: a blank line added or taken out beside a paragraph keeps the decisions on its changes', () => {
+  // (a paragraph break was known by the characters between the paragraphs: a decision on a paragraph added, split or
+  // moved went, with the message, when a blank line beside it was added or taken out)
+  for (const [what, a, b, b2] of [
+    ['a paragraph added', 'Intro text here.\n\nThe end.\n', 'Intro text here.\n\nA new paragraph.\n\nThe end.\n', 'Intro text here.\n\nA new paragraph.\n\n\nThe end.\n'],
+    ['a paragraph added, a blank line taken out', 'Intro text here.\n\n\nThe end.\n', 'Intro text here.\n\n\nA new paragraph.\n\n\nThe end.\n', 'Intro text here.\n\n\nA new paragraph.\n\nThe end.\n'],
+    ['a paragraph split', 'One two three. Four five six.\n', 'One two three.\n\nFour five six.\n', 'One two three.\n\n\nFour five six.\n'],
+    ['a paragraph moved', 'Alpha beta gamma.\n\nDelta epsilon zeta.\n\nEta theta iota.\n', 'Delta epsilon zeta.\n\nEta theta iota.\n\nAlpha beta gamma.\n', 'Delta epsilon zeta.\n\nEta theta iota.\n\n\nAlpha beta gamma.\n'],
+  ]) {
+    const d = decisions(); d.set(a, b); const M = d.ensureModel(), id = M.order.find(i => M.hunks[i].kind !== 'space');
+    d.decide([id], 'acc');
+    d.set(a, b2); const M2 = d.ensureModel();
+    assert.deepEqual([...d.st.dec].map(([i, v]) => label(M2.hunks[i]) + ': ' + v), [label(M.hunks[id]) + ': acc'], what);
+  }
+});
+
+test('decisions: a decision kept across typed edits is on the change it was made on, on random edits of texts full of twins', () => {
+  // The oracle knows where each edit was made and follows each word by the place of its own characters: a word is the
+  // same where no edit touched it and the edited text has that word at the place it moved to. Diffy may drop a decision
+  // it can't be sure of (and say so), but never keep one on another change.
+  const K = E.K, rnd = random(20261208);
+  const own = D => { let o = D.lead.length; return D.toks.map(t => { const c = o + t.pre.length, brk = t.kind === K.PB || t.kind === K.EOF; o = c + (brk ? t.sep : t.t).length; return [c, t.kind === K.EOF ? c : o]; }); };
+  const follow = (D0, D1, edits) => {
+    const at = new Map(); own(D1).forEach(([s, e], j) => at.set(s + ',' + e, j));
+    const out = own(D0).map(([s, e], i) => {
+      for (const [es, ee, n] of edits) {
+        if (e <= es && s < ee) { if (s === e && s === es && ee > es) return -1; continue; }
+        if (s >= ee) { s += n - (ee - es); e += n - (ee - es); } else return -1;
+      }
+      const j = at.get(s + ',' + e);
+      return j != null && D1.toks[j].kind === D0.toks[i].kind && D1.toks[j].t === D0.toks[i].t ? j : -1;
+    });
+    // a paragraph break whose blank lines an edit touched is the same break where the words on its two sides are, still
+    // on the two sides of one break
+    D0.toks.forEach((t, i) => { if (t.kind === K.PB && out[i] < 0 && out[i - 1] >= 0 && out[i + 1] === out[i - 1] + 2 && D1.toks[out[i - 1] + 1].kind === K.PB) out[i] = out[i - 1] + 1; });
+    return out;
+  };
+  const place = (a, b) => a.slice().sort((p, q) => p - q).join(',') + '|' + b.slice().sort((p, q) => p - q).join(',');
+  const SENT = ['Pay N now.', 'Pay N now.', 'We pay N later.', 'Pay N now and N later.', 'The fee is N euros.'];
+  const INS = ['', '1', '0', '2', '12', '10', ' ', 'Pay 12 now. ', 'Pay 10 now. ', '\n\n', 'x', 'now. Pay 12'];
+  let kept = 0;
+  for (let run = 0; run < 400; run++) {
+    const num = () => rnd() < 0.5 ? '10' : '12', a = Array.from({ length: 3 + Math.floor(rnd() * 5) }, () => rnd.pick(SENT).replace(/N/g, num));
+    const b = a.map(s => s.replace(/1[02]/g, x => rnd() < 0.4 ? (x === '10' ? '12' : '10') : x));
+    const seps = a.map(() => rnd() < 0.3 ? '\n\n' : ' '), text = l => l.map((s, i) => (i ? seps[i] : '') + s).join('') + '\n';
+    const d = decisions(); d.set(text(a), text(b));
+    const M0 = d.ensureModel();
+    for (const id of M0.order) if (rnd() < 0.5) d.decide([id], rnd() < 0.5 ? 'acc' : 'rej');
+    const before = new Map(d.st.dec); if (!before.size) continue;
+    // one to three edits, of one box or both, typed with no comparison between them
+    const edits = { a: [], b: [] }, t0 = d.toasts.length;
+    for (let k = 1 + Math.floor(rnd() * 3); k > 0; k--) {
+      const side = rnd() < 0.75 ? 'b' : 'a', s0 = (side === 'a' ? d.ta : d.tb).value;
+      const s = Math.floor(rnd() * (s0.length + 1)), e = Math.min(s0.length, s + Math.floor(rnd() * 6)), ins = rnd.pick(INS), s1 = s0.slice(0, s) + ins + s0.slice(e);
+      if (!s1.trim()) continue;
+      // (what an edit put back as it was is no edit)
+      const del = s0.slice(s, e); let p = 0, q = 0;
+      while (p < del.length && p < ins.length && del[p] === ins[p]) p++;
+      while (q < del.length - p && q < ins.length - p && del[del.length - 1 - q] === ins[ins.length - 1 - q]) q++;
+      if (e - q > s + p || ins.length > p + q) edits[side].push([s + p, e - q, ins.length - p - q]);
+      // (half the insertions typed key by key, as a person types: each key an edit the page notes, and merges)
+      if (e === s && ins.length > 1 && rnd() < 0.5) for (let k = 1; k < ins.length; k++) { const part = s0.slice(0, s) + ins.slice(0, k) + s0.slice(s); if (side === 'a') d.set(part, d.tb.value); else d.set(d.ta.value, part); }
+      if (side === 'a') d.set(s1, d.tb.value); else d.set(d.ta.value, s1);
+    }
+    const M1 = d.ensureModel(), mA = follow(M0.A, M1.A, edits.a), mB = follow(M0.B, M1.B, edits.b), at = new Map();
+    for (const id of M1.order) at.set(place(M1.hunks[id].a, M1.hunks[id].b), id);
+    const expect = new Map();
+    for (const [id, v] of before) { const h = M0.hunks[id], x = h.a.map(t => mA[t]), y = h.b.map(t => mB[t]); if (!x.includes(-1) && !y.includes(-1) && at.has(place(x, y))) expect.set(at.get(place(x, y)), v); }
+    const msg = d.toasts.slice(t0).find(t => /no longer appl/.test(t)), lost = msg ? +msg.split(' ')[0] : 0;
+    for (const [id, v] of d.st.dec) assert.equal(expect.get(id), v, 'run ' + run + ': a decision on a change it was not made on');
+    assert.equal(before.size - d.st.dec.size, lost, 'run ' + run + ': every decision dropped is counted in the message');
+    kept += d.st.dec.size;
+  }
+  assert.ok(kept > 100, 'decisions are kept at all: ' + kept);
+});
+
 test('decisions: the whole text of a box deleted or cut starts over once, and the message that says so stays', () => {
   // Select all and press Delete started over twice, before the edit and after it, and the second start took away the
   // message of the first: the decisions were cleared with nothing on screen to say so, and its Undo was gone with it.
   const a = 'The rent is 10 euros a day.\n', b = 'The rent is 12 euros a day.\n';
   // the box, with all of its text selected (or all but its last line break), told of an edit before it is made and after
+  // (and the edit noted then, as the page does)
   const edit = (d, kind, after, end) => {
     Object.assign(d.ta, { selectionStart: 0, selectionEnd: end });
-    d.boxEdit('a', d.ta, { inputType: kind }); d.ta.value = after; d.boxEdit('a', d.ta, null);
+    d.boxEdit('a', d.ta, { inputType: kind }); d.ta.value = after; d.boxEdit('a', d.ta, null); if (d.noteEdit) d.noteEdit('a', after);
   };
   for (const [kind, after, what, end] of [['deleteContentBackward', '', 'Cleared', a.length], ['deleteContentForward', '', 'Cleared', a.length], ['deleteByCut', '', 'Cleared', a.length],
     ['deleteContentBackward', '\n', 'Cleared', a.length - 1], ['insertText', 'x', 'Replaced', a.length], ['insertFromPaste', 'Another text.\n', 'Replaced', a.length]]) {
@@ -1664,12 +1786,12 @@ test('decisions: the whole text of a box deleted or cut starts over once, and th
 });
 
 // The box's own undo and redo (Ctrl+Z and Ctrl+Y with the cursor in a box) are the browser's. Box a as the browser edits
-// it, as Chromium does: Diffy is told of an edit before it is made, with what is selected then, and after it. An undo
-// puts back the text before an edit and selects what was selected then (all of it, for a text typed over); a redo puts
-// back the text after it.
+// it, as Chromium does: Diffy is told of an edit before it is made, with what is selected then, and after it (and then
+// notes the edit, as the page does). An undo puts back the text before an edit and selects what was selected then (all
+// of it, for a text typed over); a redo puts back the text after it.
 const inBox = (d, inputType, sel, value) => {
   Object.assign(d.ta, { selectionStart: sel[0], selectionEnd: sel[1] });
-  d.boxEdit('a', d.ta, { inputType }); d.ta.value = value; d.boxEdit('a', d.ta, null);
+  d.boxEdit('a', d.ta, { inputType }); d.ta.value = value; d.boxEdit('a', d.ta, null); if (d.noteEdit) d.noteEdit('a', value);
 };
 const RENT = ['The rent is 10 euros a day.\n', 'The rent is 12 euros a day.\n'];
 const rejected = () => { const d = decisions(); d.set(...RENT); d.decide([d.ensureModel().order[0]], 'rej'); return d; };

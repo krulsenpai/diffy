@@ -2,6 +2,12 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.4
+
+A decision you made stays on its change when you edit the texts.
+
+- **Accepting or rejecting a change sticks to that change while you edit.** After you edited a text in its box, Diffy found each change you had decided again by its words and the few words around it. Where the same edit appears more than once, as "10" → "12" in several clauses of a contract, a decision could quietly move to another of them, and the change you had decided was undecided again. The Final text then held something you didn't choose. Diffy now follows each change through every edit you type, by its place in the text. When it can't tell where a change went, as after you type a copy of a sentence right next to it, it says that the decision no longer applies instead of guessing. This was so in every version since 1.0.7.
+
 ## 1.1.3
 
 Undo keeps more of your typing, a downloaded redline prints its flags, and Diffy uses less memory.
