@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.1.4: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.1.5: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UNpveczIx+E7ojsZtZE0jNB33+QEZe4TMXQbEzp1dp4='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sQqZPwpHcxgr7pqbXXJ9Bfz9KOX8AKJNLXwVp6DU32o='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -3500,7 +3500,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.1.4', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.1.5', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3736,19 +3736,20 @@ const boxBefore = { a: '', b: '' };
 // untouched: whether each box holds a text Diffy put there (or nothing yet), untyped since. Its own undo has nothing
 // to undo then, so Ctrl+Z and Ctrl+Y in it are Diffy's (see the keys).
 const untouched = { a: true, b: true };
-// puts a text in a box, which is untouched if its text changes. (One set to the text it holds keeps its mark, and
-// Ctrl+Z there stays the box's own, as before.)
+// puts a text in a box. One whose text changes is untouched, and the note of what was typed there starts over. One set
+// to the text it holds keeps both: its mark, so Ctrl+Z there stays the box's own, as before, and its note, which still
+// leads from the last comparison to that text. (Started over, the note of a box given a file that held just what was
+// typed there led from nowhere: a decision brought back by Ctrl+Z on that comparison went, with the message.)
 function setBox(side, text) {
   const box = side === 'a' ? ta : tb, was = box.value;
   box.value = text;
-  if (box.value !== was) untouched[side] = true;
-  freshEdits(side);
+  if (box.value !== was) { untouched[side] = true; freshEdits(side); }
 }
-// What was typed in each box since its text was last compared, set or put back: the text it started from, the text it
-// holds, the text before the last edit, and each edit in turn (E.editOf), so that remap can follow a change through
-// them to its new place. Typing that goes on where the last edit was is merged with it, but only where neither edit
-// could as well have stood elsewhere (sure): merged, that doubt would be lost. A state that keeps its comparison keeps
-// a copy of the note too (noteOf: see snapshot and putState).
+// What was typed in each box since its text was last compared, set to another or put back: the text it started from,
+// the text it holds, the text before the last edit, and each edit in turn (E.editOf), so that remap can follow a change
+// through them to its new place. Typing that goes on where the last edit was is merged with it, but only where neither
+// edit could as well have stood elsewhere (sure): merged, that doubt would be lost. A state that keeps its comparison
+// keeps a copy of the note too (noteOf: see snapshot and putState).
 const edited = { a: null, b: null };
 const noteOf = L => L && { from: L.from, prev: L.prev, now: L.now, edits: L.edits.slice() };
 function freshEdits(side) { for (const s of side ? [side] : ['a', 'b']) { const v = (s === 'a' ? ta : tb).value; edited[s] = { from: v, prev: v, now: v, edits: [] }; } }
@@ -3772,6 +3773,10 @@ function boxEdit(side, area, e) {
   if (holds(st.undo[st.undo.length - 1])) undo({ [side]: was });
   else if (was.trim() && (!area.value.trim() || holds(st.redo[st.redo.length - 1]))) typedOver(side, was, area.value.trim() ? 'Replaced' : 'Cleared');
 }
+// An edit made in a box, once the box holds what it left (its input event): the box is typed in, the edit may start
+// over (boxEdit), and it is noted after that, so that a fresh start it makes keeps the note as it stood before this
+// edit, with the text before it. The texts are compared again at the next pause.
+function boxInput(side, area) { untouched[side] = false; boxEdit(side, area, null); noteEdit(side, area.value); textChanged(); }
 // and so is the other box's text: Swap starts over
 function swapTexts() {
   const snap = snapshot();
@@ -5005,11 +5010,10 @@ function loadExample(now) {
 /* ---------- wiring ---------- */
 function wire() {
   // the whole text of a box typed over, or deleted, is another text: Diffy starts over, and follows the box's own undo
-  // and redo (see boxEdit)
+  // and redo (see boxEdit); every edit is noted (see boxInput)
   for (const [side, area] of [['a', ta], ['b', tb]]) {
     area.addEventListener('beforeinput', e => boxEdit(side, area, e));
-    // (noted after boxEdit: a fresh start it makes keeps the note as it stood before this edit, with the text before it)
-    area.addEventListener('input', () => { untouched[side] = false; boxEdit(side, area, null); noteEdit(side, area.value); textChanged(); });
+    area.addEventListener('input', () => boxInput(side, area));
   }
   $('#compareBtn').addEventListener('click', compareNow);
   $('#exampleBtn').addEventListener('click', () => loadExample(false));

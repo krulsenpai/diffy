@@ -106,9 +106,10 @@ export function random(seed) {
 // doesn't have is left out, so this module also loads with an older diffy.html (and the tests of what that one lacks
 // fail there).
 // The button "Try an example" (loadExample) and the line beside Compare (updateLive, as liveLine: what it shows is in
-// live.innerHTML) are cut out with them.
-const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
-const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'noteEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
+// live.innerHTML) are cut out with them, and so is what a box does with an edit once it is made (boxInput, the page's
+// own input listener: its textChanged only counts the edit here, and leaves the comparing to the test).
+const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'boxInput', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'clearDecisions', 'decide', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
+const CALLED = ['ensureModel', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'boxInput', 'noteEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);
   if (!m) return '';
@@ -131,7 +132,7 @@ let make = null;
 // the page has them: a message goes when another of its kind comes, or when Diffy takes it away, and three at most
 // stay), and pressUndo() presses the Undo button of the last one that had one.
 export function decisions() {
-  make ??= new Function('E', 'env', 'const { st, S, ta, tb } = env, noop = () => {}, afterDecide = noop, updateCounts = noop, updateLive = noop, save = noop, $ = () => env.live;\n' +
+  make ??= new Function('E', 'env', 'const { st, S, ta, tb } = env, noop = () => {}, afterDecide = noop, updateCounts = noop, updateLive = noop, save = noop, $ = () => env.live, textChanged = () => { st.version++; };\n' +
     'const dropToast = key => { for (let i = env.onScreen.length - 1; i >= 0; i--) if (env.onScreen[i].key === key) env.onScreen.splice(i, 1); };\n' +
     'const toast = (m, o = {}) => { const key = o.key || (o.error ? "error" : o.action ? "action" : "info"); dropToast(key); env.onScreen.push({ m, key }); if (env.onScreen.length > 3) env.onScreen.shift();\n' +
     '  env.toasts.push(m); if (o.action === "Undo") env.undoButton = o.run; };\n' + DECISION_PARTS.map(cutOut).join('\n') + '\n' + cutOut('updateLive').replace(/^function updateLive\b/, 'function liveLine') +

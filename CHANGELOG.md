@@ -2,6 +2,12 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.5
+
+A small fix to how Diffy keeps your decisions while you edit.
+
+- **A decision you bring back stays on its change after you open a file with the same text.** Say you typed in a box and then opened a file, or pasted, holding exactly the text already in that box. A decision that Ctrl+Z or Ctrl+Y brought back afterwards could be dropped when you compared, with the message that it no longer applied. Now it stays on its change, as it did in 1.1.3.
+
 ## 1.1.4
 
 A decision you made stays on its change when you edit the texts.

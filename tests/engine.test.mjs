@@ -1672,17 +1672,51 @@ test('decisions: a decision follows its change through typed edits, also where t
 test('decisions: a fresh start undone before the texts were compared again keeps the note of what was typed', () => {
   // Undoing a fresh start puts back a comparison, and texts typed since it. With no note of how they were typed, the
   // difference taken as one edit let a copy typed in front of a sentence take the sentence's decision, silently (1.1.3
-  // did that even with no fresh start). With the note, the decision goes as it does with no fresh start: this edit
-  // regroups its change, and the message says so.
+  // did that even with no fresh start). With the note, each decision fares as it does with no fresh start: a copy typed
+  // in front regroups its change, and the message says so; a word typed far from it leaves it decided. So it does where
+  // the texts of the fresh start were compared before the Undo, as a pause in typing does: the note started afresh then,
+  // and unless the state put back brings its own, it no longer leads from the comparison put back (from the review of
+  // 1.1.4: with a copy in front alone, the test passed without that note too).
   const A = 'Pay 10 now. Pay 10 now. Pay 10 now. Then stop.\n', B = 'Pay 12 now. Pay 12 now. Pay 12 now. Then stop.\n';
-  for (const start of ['Swap', 'a setting', 'a file']) {
-    const d = decisions(); d.set(A, B); d.decide([d.ensureModel().order[0]], 'rej');
-    // typed with no comparison in between (long texts): a copy in front, then "stop" made "go"
-    d.set(A, 'Pay 12 now. ' + B); d.set(A, 'Pay 12 now. ' + B.replace('stop', 'go'));
-    if (start === 'Swap') d.swapTexts(); else if (start === 'a setting') switchTo(d, 'moves', false); else d.setTexts({ a: 'Other.\n' }, { a: 'other.txt' }, 'Opened other.txt');
-    d.undo(); d.ensureModel();
-    assert.deepEqual([d.st.dec.size, d.toasts.filter(t => /no longer appl/.test(t)).length], [0, 1], start);
+  for (const [what, typed, final] of [['a copy in front, then "stop" made "go"', ['Pay 12 now. ' + B, 'Pay 12 now. ' + B.replace('stop', 'go')], null],
+    ['"stop" made "go"', [B.replace('stop', 'go')], 'Pay 10 now. Pay 12 now. Pay 12 now. Then go.\n']]) {
+    for (const start of ['Swap', 'a setting', 'a file']) for (const pause of [false, true]) {
+      const d = decisions(); d.set(A, B); d.decide([d.ensureModel().order[0]], 'rej');
+      for (const b of typed) d.set(A, b); // (typed with no comparison in between: long texts)
+      if (start === 'Swap') d.swapTexts(); else if (start === 'a setting') switchTo(d, 'moves', false); else d.setTexts({ a: 'Other.\n' }, { a: 'other.txt' }, 'Opened other.txt');
+      if (pause) d.ensureModel();
+      d.undo(); d.ensureModel();
+      const lost = d.toasts.filter(t => /no longer appl/.test(t)).length;
+      assert.deepEqual([d.st.dec.size, lost, final && finalOf(d)], final ? [1, 0, final] : [0, 1, null], what + ', ' + start + (pause ? ', the new texts compared' : ''));
+    }
   }
+});
+
+test('decisions: a box set to the text it already holds keeps the note of what was typed there', () => {
+  // (a file opened, or the box's Paste, holding just what was typed since the last comparison. The note started over, so
+  // it no longer led from that comparison: a decision that Ctrl+Z or Ctrl+Y brought back on it went, with the message,
+  // where the texts were just as typed. From the review of 1.1.4.)
+  const A = 'Pay 10 now. Then stop.\n', B = 'Pay 12 now. Then stop.\n', typed = B.replace('stop', 'go');
+  for (const how of ['Clear decisions, then Ctrl+Z', 'Ctrl+Z, then Ctrl+Y']) {
+    const d = decisions(); d.set(A, B); d.decide([d.ensureModel().order[0]], 'rej');
+    if (how === 'Clear decisions, then Ctrl+Z') d.clearDecisions(); else d.undo();
+    d.set(A, typed); // (typed with no comparison in between: long texts)
+    d.setTexts({ b: typed }, { b: 'typed.txt' }, 'Loaded typed.txt');
+    if (how === 'Clear decisions, then Ctrl+Z') d.undo(); else d.redo();
+    const t0 = d.toasts.length; d.ensureModel();
+    assert.deepEqual([finalOf(d), d.toasts.slice(t0)], ['Pay 10 now. Then go.\n', []], how);
+  }
+});
+
+test('decisions: a text that changed with no edit noted hands no decision to another change, and the message says so', () => {
+  // The page notes every edit made in a box. Where the edits noted don't lead from the last comparison's text to the
+  // one in the box, no word of that box can be followed. (Its difference taken as one edit, a copy typed in front of a
+  // sentence took the sentence's decision, silently. From the review of 1.1.4.)
+  const A = 'Pay 10 now. Pay 10 now. Pay 10 now. Then stop.\n', B = 'Pay 12 now. Pay 12 now. Pay 12 now. Then stop.\n';
+  const d = decisions(); d.set(A, B); d.decide([d.ensureModel().order[0]], 'rej');
+  d.tb.value = 'Pay 12 now. ' + B.replace('stop', 'go'); d.st.version++; // (with no edit noted)
+  d.ensureModel();
+  assert.deepEqual([d.st.dec.size, d.toasts.at(-1)], [0, '1 decision no longer applies: that change is gone or regrouped.']);
 });
 
 test('decisions: a blank line added or taken out beside a paragraph keeps the decisions on its changes', () => {
@@ -1926,6 +1960,22 @@ test('decisions: the whole text of a box pasted over itself starts over once, an
   assert.deepEqual([d.st.dec.size, hist(d.st.undo), messages(d)], [0, ['a fresh start'], ['Replaced the original.' + yours(1, 'cleared')]]);
   d.undo(); d.ensureModel(); assert.equal(stateOf(d), before);
   d.redo(); d.ensureModel(); assert.equal(stateOf(d), after);
+});
+
+test('decisions: the page notes an edit after the fresh start it makes, so Undo puts back what was typed before it with its note', () => {
+  // A word typed in the original, then all of it deleted but its last line break, which starts over once the edit is
+  // made (see boxEdit). Noted first, that edit went into the state the fresh start keeps, whose text is from before it:
+  // Undo found a note that didn't fit the text, started it afresh, and the decision went, with the message. Run through
+  // the page's own listener (boxInput), as the browser calls it. (From the review of 1.1.4.)
+  const A = 'The rent is 10 euros a day.\n\nPets are welcome.\n', B = 'The rent is 12 euros a day.\n\nPets are welcome.\n';
+  const typed = A.replace('welcome', 'very welcome'), at = A.indexOf('welcome');
+  const edit = (d, inputType, sel, value) => { Object.assign(d.ta, { selectionStart: sel[0], selectionEnd: sel[1] }); d.boxEdit('a', d.ta, { inputType }); d.ta.value = value; d.boxInput('a', d.ta); };
+  const d = decisions(); d.set(A, B); d.decide([d.ensureModel().order[0]], 'rej');
+  edit(d, 'insertText', [at, at], typed); // (with no comparison after it: long texts)
+  edit(d, 'deleteContentBackward', [0, typed.length - 1], '\n');
+  assert.deepEqual([d.ta.value, d.st.dec.size, messages(d)], ['\n', 0, ['Cleared the original.' + yours(1, 'cleared')]]);
+  d.pressUndo(); d.ensureModel();
+  assert.deepEqual([d.ta.value, finalOf(d), d.toasts.filter(t => /no longer appl/.test(t))], [typed, 'The rent is 10 euros a day.\n\nPets are welcome.\n', []]);
 });
 
 test('decisions: after a fresh start, Undo or Ctrl+Z puts everything back and Ctrl+Y starts over again, on random edits', () => {
