@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.1.5: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.1.6: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sQqZPwpHcxgr7pqbXXJ9Bfz9KOX8AKJNLXwVp6DU32o='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R+35vaS7RAz6hpVal5eceksW+2HnMr9aw6urx+t0slo='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -59,7 +59,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#1C1C1C;--bg-2:#161616;--bg-3:#262626;--card:#222222;--line:#2E2E2E;--line-2:#3D3D3D;
   --tx:#EDEDED;--tx-2:#D0D0D0;--tx-3:#A8A8A8;--tx-4:#8F8F8F;
-  --accent:#C6000D;--accent-h:#E0000F;--accent-tx:#FFFFFF;--accent-soft:rgba(248,0,32,.18);--accent-ink:#FF3B4A;--ring:rgba(242,238,239,.55);--focus:#F2EEEF;--sel:rgba(248,0,32,.35);
+  --accent-h:#E0000F;--accent-soft:rgba(248,0,32,.18);--accent-ink:#FF3B4A;--ring:rgba(242,238,239,.55);--focus:#F2EEEF;--sel:rgba(248,0,32,.35);
   --shadow:0 1px 2px rgba(0,0,0,.25),0 4px 18px rgba(0,0,0,.25);--shadow-lg:0 18px 50px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);
   --del:#F4A592;--del-bg:rgba(232,110,84,.22);--del-q:rgba(232,110,84,.12);--del-line:rgba(244,165,146,.75);
   --ins:#9FD8B1;--ins-bg:rgba(102,190,128,.2);--ins-q:rgba(102,190,128,.11);--ins-line:rgba(159,216,177,.75);
@@ -71,7 +71,7 @@
 :root[data-theme="dark"]{
   --bg:#1C1C1C;--bg-2:#161616;--bg-3:#262626;--card:#222222;--line:#2E2E2E;--line-2:#3D3D3D;
   --tx:#EDEDED;--tx-2:#D0D0D0;--tx-3:#A8A8A8;--tx-4:#8F8F8F;
-  --accent:#C6000D;--accent-h:#E0000F;--accent-tx:#FFFFFF;--accent-soft:rgba(248,0,32,.18);--accent-ink:#FF3B4A;--ring:rgba(242,238,239,.55);--focus:#F2EEEF;--sel:rgba(248,0,32,.35);
+  --accent-h:#E0000F;--accent-soft:rgba(248,0,32,.18);--accent-ink:#FF3B4A;--ring:rgba(242,238,239,.55);--focus:#F2EEEF;--sel:rgba(248,0,32,.35);
   --shadow:0 1px 2px rgba(0,0,0,.25),0 4px 18px rgba(0,0,0,.25);--shadow-lg:0 18px 50px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);
   --del:#F4A592;--del-bg:rgba(232,110,84,.22);--del-q:rgba(232,110,84,.12);--del-line:rgba(244,165,146,.75);
   --ins:#9FD8B1;--ins-bg:rgba(102,190,128,.2);--ins-q:rgba(102,190,128,.11);--ins-line:rgba(159,216,177,.75);
@@ -80,18 +80,15 @@
   --t-meaning:#FFD23F;--t-content:#C4C4C4;--t-mech:#858585;--hatch:rgba(255,255,255,.05);--scrim:rgba(0,0,0,.72);
   color-scheme:dark;
 }
-/* pure black dark mode (Settings: "Pure black in dark mode", on by default). Only surfaces and greys change. */
+/* pure black dark mode (Settings: "Pure black in dark mode", on by default). Only the surfaces change, and the red and
+   the hatching drawn on them: the rest is the dark theme's. */
 @media (prefers-color-scheme:dark){:root[data-oled]:not([data-theme="light"]){
   --bg:#000000;--bg-2:#0A0A0A;--bg-3:#161616;--card:#0F0F0F;--line:#1F1F1F;--line-2:#2E2E2E;
-  --tx:#EDEDED;--tx-2:#D0D0D0;--tx-3:#A8A8A8;--tx-4:#8F8F8F;
-  --t-content:#C4C4C4;--t-mech:#858585;--hatch:rgba(255,255,255,.06);
-  --accent-ink:#F80020;
+  --hatch:rgba(255,255,255,.06);--accent-ink:#F80020;
 }}
 :root[data-oled][data-theme="dark"]{
   --bg:#000000;--bg-2:#0A0A0A;--bg-3:#161616;--card:#0F0F0F;--line:#1F1F1F;--line-2:#2E2E2E;
-  --tx:#EDEDED;--tx-2:#D0D0D0;--tx-3:#A8A8A8;--tx-4:#8F8F8F;
-  --t-content:#C4C4C4;--t-mech:#858585;--hatch:rgba(255,255,255,.06);
-  --accent-ink:#F80020;
+  --hatch:rgba(255,255,255,.06);--accent-ink:#F80020;
 }
 /* Light theme: the page is white paper and the chrome is ink. The top bar and the review panel are drawn with the
    pure-black palette (whatever the dark-mode setting says), so the light theme mirrors the dark one instead of
@@ -740,12 +737,11 @@ const UNITS_N = dict({ zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six:
 const TENS_N = dict({ twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, twentieth: 20, thirtieth: 30, fortieth: 40, fiftieth: 50, sixtieth: 60, seventieth: 70, eightieth: 80, ninetieth: 90 });
 const SCALES_N = dict({ hundred: 100, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12, hundredth: 100, thousandth: 1e3, millionth: 1e6 });
 const isNumWord = w => w in UNITS_N || w in TENS_N || w in SCALES_N || w === 'half';
-// units and currency codes that belong to the number next to them: "5 mg" → "5 kg" is a changed amount
+// units and currency codes that belong to the number next to them: "5 mg" → "5 kg" is a changed amount. The currency
+// codes join them from CUR_CODE, and the units written out ("kilometres") from UNIT_ALIAS, with their short forms.
 const UNIT = S('mg g kg lb lbs oz t ton tons tonne tonnes km m cm mm µm nm mi ft yd l ml cl dl gal pt qt mph kph km/h °c °f k kb mb gb tb kib mib gib kbps mbps gbps w kw mw gw kwh v mv ma mah hz khz mhz ghz px pt em rem dpi ms s sec secs min mins h hr hrs am pm a.m p.m ' +
   'second seconds minute minutes hour hours day days week weeks month months year years decade decades century centuries percent per-cent pct bps x annum ' +
-  'mile miles meter meters metre metres kilometer kilometers kilometre kilometres centimeter centimeters centimetre centimetres millimeter millimeters millimetre millimetres ' +
-  'inch inches foot feet yard yards gram grams kilogram kilograms ounce ounces liter liters litre litres gallon gallons degree degrees acre acres hectare hectares ' +
-  'usd eur gbp jpy cny rmb inr aud cad chf nzd sek nok dkk pln czk huf rub try brl mxn zar krw sgd hkd btc eth dollar dollars euro euros pound pounds yen yuan rupee rupees cent cents pence penny');
+  'dollar dollars euro euros pound pounds yen yuan rupee rupees cent cents pence penny');
 const MONTHS = S('january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec');
 const DAYS = S('monday tuesday wednesday thursday friday saturday sunday today tomorrow yesterday tonight weekday weekend');
 // the day or month a word names, exactly or one slip away from it ("Wendesday", "Febuary", "tomorow")
@@ -762,6 +758,7 @@ const CURRENCY = S('$ € £ ¥ ₹ ₩ ¢ ₽ ₺ ₪ ₫ ₦ ₱ ฿ ₴ ₿')
 const SIGNS = S('- + − – ±');
 // currency codes are the only units written in front of their number ("USD 5"), and then in capitals
 const CUR_CODE = S('usd eur gbp jpy cny rmb inr aud cad chf nzd sek nok dkk pln czk huf rub try brl mxn zar krw sgd hkd btc eth');
+for (const c of CUR_CODE) UNIT.add(c);
 const PRON_S = S("it he she that what where who there here how when why this everyone everybody nobody someone something nothing");
 // words that often start a sentence: never taken for a name just because they are capitalized there
 const FUNC = S('a an the and or but nor so yet for if then than when while where whereas because since though although unless until after before as at by from in into of on onto to with without within about above across against along among around behind below beneath beside between beyond during except inside near off out outside over past through throughout toward towards under upon via i me my we our you your he him his she her it its they them their this that these those there here what which who whom whose how why yes no not also however moreover therefore thus hence meanwhile instead still otherwise besides furthermore nevertheless nonetheless indeed finally first firstly second secondly third lastly next now today tomorrow yesterday once again even just only perhaps maybe please dear hello hi thanks thank all any each every some most many much few several both either neither such other another one two three is are was were be been am do does did has have had can could may might must shall should will would let');
@@ -828,8 +825,10 @@ const RE_SQ = /[‘’‚‛`´ʼ′]/g;
 const RE_DQ = /[“”„‟«»″〝〞]/g;
 const RE_DASH = /[‐‑‒–—―−]/g;
 const RE_SPC = /[\u00A0\u2007\u202F\u2009\u200A]/g;
+// plain ASCII but the backtick: nothing in it to fold, except letter case (most tokens of most texts)
+const RE_PLAIN = /^[\x00-\x5F\x61-\x7F]*$/;
 function normTypo(s) {
-  return s.replace(RE_SQ, "'").replace(RE_DQ, '"').replace(RE_DASH, '-').replace(/…/g, '...').replace(RE_SPC, ' ');
+  return RE_PLAIN.test(s) ? s : s.replace(RE_SQ, "'").replace(RE_DQ, '"').replace(RE_DASH, '-').replace(/…/g, '...').replace(RE_SPC, ' ');
 }
 // Invisible characters that can sit inside a word without ending it ("to[zero-width space]day", a soft hyphen): the
 // word stays one word and is compared without them, so what changed is the hidden character, not the word.
@@ -840,6 +839,7 @@ function looseKey(t, kind) {
     if (/^(?:\.{2,}|…)$/.test(t)) return '…';
     return normTypo(t);
   }
+  if (RE_PLAIN.test(t)) return t.toLowerCase();
   // accents are folded only on Latin letters (café = cafe), and ñ stays a letter of its own; other scripts keep their marks (й ≠ и)
   return normTypo(t.replace(RE_INWORD, '').normalize('NFKC')).toLowerCase().normalize('NFD')
     .replace(/(\p{Script=Latin})([\u0300-\u036F]+)/gu, (m, b, mk) => b === 'n' && mk.includes('\u0303') ? b + '\u0303' : b).normalize('NFC');
@@ -1068,18 +1068,18 @@ function pairDelims(toks) {
 /* ---------- paragraphs & sentences ---------- */
 const RE_LINE_END = /[.!?:;…。！？]["”’')\]*_]*\s*$/;
 // The width a hard-wrapped text is wrapped at: nine lines in ten are no longer
-function wrapWidth(text, lines) {
-  const ls = lines.map(l => text.slice(l[0], l[1]).trim().length).filter(x => x).sort((p, q) => p - q);
+function wrapWidth(lines) {
+  const ls = lines.map(l => l.trim().length).filter(x => x).sort((p, q) => p - q);
   return ls[Math.floor((ls.length - 1) * 0.9)] || 0;
 }
 // Hard-wrapped prose (an email, a terminal paste) breaks lines mid-sentence: the next line carries on in lower case after
 // a line that comes close to the width the text is wrapped at. After a short line it is no wrapping: "test123" typed
 // under a title, a web address under the name of a licence, a soft line break in a Word file.
-function looksWrapped(text, lines) {
+function looksWrapped(lines) {
   let pairs = 0, cont = 0;
-  const W = wrapWidth(text, lines);
+  const W = wrapWidth(lines);
   for (let li = 0; li + 1 < lines.length; li++) {
-    const a = text.slice(lines[li][0], lines[li][1]), b = text.slice(lines[li + 1][0], lines[li + 1][1]);
+    const a = lines[li], b = lines[li + 1];
     if (!/\S/.test(a) || !/\S/.test(b)) continue;
     pairs++;
     if (!RE_LINE_END.test(a) && /^\s*[\p{Ll}]/u.test(b) && a.trim().length >= 0.6 * W) cont++;
@@ -1087,25 +1087,17 @@ function looksWrapped(text, lines) {
   return pairs > 0 && cont >= Math.max(1, Math.ceil(pairs * 0.3));
 }
 function splitParas(text, mode, md) {
-  const lines = []; // [start, end, endsWithParagraphSeparator]
-  for (let pos = 0; ;) {
-    let nl = text.indexOf('\n', pos), hard = false;
-    // a line separator (U+2028, in text copied from Word or a PDF) ends a line as a line break does
-    const ls = text.indexOf('\u2028', pos); if (ls >= 0 && (nl < 0 || ls < nl)) nl = ls;
-    const ps = text.indexOf('\u2029', pos);
-    if (ps >= 0 && (nl < 0 || ps < nl)) { nl = ps; hard = true; }
-    if (nl < 0) nl = text.length;
-    lines.push([pos, nl, hard]);
-    if (nl >= text.length) break;
-    pos = nl + 1;
-  }
-  if (mode === 'auto') mode = /\S[^\S\n]*\n(?:[^\S\n]*\n)+[^\S\n]*\S/.test(text) ? 'blank' : looksWrapped(text, lines) ? 'wrap' : 'line';
+  // a line separator (U+2028, in text copied from Word or a PDF) ends a line as a line break does, and a paragraph
+  // separator (U+2029) ends its paragraph too. at: where each line starts
+  const lines = text.split(/[\n\u2028\u2029]/), at = [];
+  for (let li = 0, p = 0; li < lines.length; p += lines[li++].length + 1) at.push(p);
+  if (mode === 'auto') mode = /\S[^\S\n]*\n(?:[^\S\n]*\n)+[^\S\n]*\S/.test(text) ? 'blank' : looksWrapped(lines) ? 'wrap' : 'line';
   let W = 0;
-  if (mode === 'wrap') W = wrapWidth(text, lines);
+  if (mode === 'wrap') W = wrapWidth(lines);
   const groups = []; let g = null, inFence = false, prevLine = '';
   const close = () => { if (g) { groups.push(g); g = null; } };
   for (let li = 0; li < lines.length; li++) {
-    const line = text.slice(lines[li][0], lines[li][1]);
+    const line = lines[li];
     if (!/\S/.test(line)) { close(); prevLine = ''; continue; }
     let solo = false, start = false;
     if (md) {
@@ -1115,19 +1107,19 @@ function splitParas(text, mode, md) {
       else if (/^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|=+[ \t]*)$/.test(line)) solo = true;
       else if (/^[ \t]*\|/.test(line)) solo = true;
       else if (/^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+\S/.test(line)) start = true;
-      else if (/^[ \t]{0,3}>/.test(line) && g && !/^[ \t]{0,3}>/.test(text.slice(lines[g.l1][0], lines[g.l1][1]))) start = true;
+      else if (/^[ \t]{0,3}>/.test(line) && g && !/^[ \t]{0,3}>/.test(lines[g.l1])) start = true;
     }
     // in wrapped text a short line that isn't followed by a lower-case continuation ends its paragraph
     const wrapEnd = mode === 'wrap' && g && prevLine.trim().length < 0.75 * W && !/^\s*[\p{Ll}]/u.test(line);
     if (mode === 'line' || solo || start || wrapEnd) close();
     if (!g) g = { l0: li, l1: li }; else g.l1 = li;
-    if (mode === 'line' || solo || lines[li][2]) close();
+    if (mode === 'line' || solo || text[at[li] + line.length] === '\u2029') close();
     prevLine = line;
   }
   close();
   // lineEnds: the text has paragraphs set apart by blank lines and is not hard-wrapped, so a line break inside a
   // paragraph is one its writer put there (a list, an address, a line break in a Word file)
-  return { mode, lineEnds: mode === 'blank' && !looksWrapped(text, lines), paras: groups.map(gr => ({ start: lines[gr.l0][0], end: lines[gr.l1][1] })) };
+  return { mode, lineEnds: mode === 'blank' && !looksWrapped(lines), paras: groups.map(gr => ({ start: at[gr.l0], end: at[gr.l1] + lines[gr.l1].length })) };
 }
 
 const RE_TERM = /^(?:[.!?…。！？‼⁇-⁉]+|\.{2,})$/;
@@ -2013,10 +2005,11 @@ function cjkNum(s) {
   return String(total + sec + num);
 }
 const UNIT_ALIAS = dict({ 'a.m': 'am', 'p.m': 'pm', percent: '%', 'per-cent': '%', pct: '%', dollar: '$', dollars: '$', euro: '€', euros: '€', yen: '¥', yuan: '¥', cent: '¢', cents: '¢', sec: 's', secs: 's', seconds: 's', mins: 'min', minute: 'min', minutes: 'min', hr: 'h', hrs: 'h', hour: 'h', hours: 'h', day: 'd', days: 'd', week: 'wk', weeks: 'wk', month: 'mo', months: 'mo', year: 'yr', years: 'yr', decade: 'decade', decades: 'decade', century: 'century', centuries: 'century', lbs: 'lb', ton: 't', tons: 't', tonne: 't', tonnes: 't', rupees: 'rupee', pounds: 'pound', pence: 'penny', annum: 'yr' });
-// units written out, and their short forms: "10 km", "10 kilometres" and "10 kilometers" are one distance
+// units written out, and their short forms: "10 km", "10 kilometres" and "10 kilometers" are one distance (each of
+// them a unit: see UNIT)
 for (const [name, forms] of [['mile', 'miles mi'], ['meter', 'meters metre metres m'], ['kilometer', 'kilometers kilometre kilometres km'], ['centimeter', 'centimeters centimetre centimetres cm'],
   ['millimeter', 'millimeters millimetre millimetres mm'], ['inch', 'inches'], ['foot', 'feet ft'], ['yard', 'yards yd'], ['gram', 'grams g'], ['kilogram', 'kilograms kg'], ['ounce', 'ounces oz'],
-  ['liter', 'liters litre litres l'], ['gallon', 'gallons gal'], ['degree', 'degrees'], ['acre', 'acres'], ['hectare', 'hectares']]) for (const f of forms.split(' ')) UNIT_ALIAS[f] = name;
+  ['liter', 'liters litre litres l'], ['gallon', 'gallons gal'], ['degree', 'degrees'], ['acre', 'acres'], ['hectare', 'hectares']]) for (const f of forms.split(' ')) { UNIT_ALIAS[f] = name; UNIT.add(f).add(name); }
 const wordOnly = t => bare(t.k).split(/[-‐‑]/);
 const isNumWordTok = t => t.kind === K_W && !/\p{N}/u.test(t.t) && wordOnly(t).every(isNumWord);
 // a code-like word carries a number too: v1.2.3, COVID-19, one-sided
@@ -2209,7 +2202,7 @@ const ess = w => w.replace(/ß/g, 'ss');
 function usify(w) { if (UKUS_W[w]) return UKUS_W[w]; let s = w; for (const [re, r] of UKUS) s = s.replace(re, r); return s; }
 
 /* ---------- classification ---------- */
-let CUR = null; // the comparison being classified: { A, B, lower: words seen in lower case, marks: share of accented letters }
+let CUR = null; // the comparison being classified: { A, B, lower: words seen in lower case, marks: share of accented letters (see accented) }
 const qt = s => '“' + s + '”';
 const qList = l => l.slice(0, 4).map(qt).join(', ') + (l.length > 4 ? '…' : '');
 function changeText(d) {
@@ -2435,8 +2428,18 @@ function classifyMod(h, a, b) {
   else {
     h.cat = 'spelling'; h.sub = 'Accents';
     // where accents are part of the spelling (Vietnamese, Czech…), a different accent is a different word: má ≠ mà
-    if (CUR.marks >= 0.03) addFlag(h, 'lookalike', qt(a.t) + ' → ' + qt(b.t) + ': only the accents differ');
+    if (accented() >= 0.03) addFlag(h, 'lookalike', qt(a.t) + ' → ' + qt(b.t) + ': only the accents differ');
   }
+}
+// How much the texts rely on accents: the share of their letters that carry one. Worked out the first time a change
+// asks, since most comparisons have no change in the accents alone, and reading the texts for it is slow.
+function accented() {
+  if (CUR.marks === undefined) {
+    const smp = (CUR.A.text.slice(0, 100000) + CUR.B.text.slice(0, 100000)).normalize('NFD');
+    const letters = (smp.match(/\p{L}/gu) || []).length, marked = (smp.match(/\p{Script=Latin}[\u0300-\u036F]/gu) || []).length;
+    CUR.marks = letters ? marked / letters : 0;
+  }
+  return CUR.marks;
 }
 const FMT_SUB = [[/^h\d|^setext/, 'Heading'], [/^(?:ul|ol:|task:)/, 'List marker'], [/^strong/, 'Bold'], [/^em$/, 'Italics'], [/^del$/, 'Strikethrough'], [/^mark$/, 'Highlight'], [/^code/, 'Code formatting'], [/^!?\[|^\]|^def:|^fn:/, 'Link'], [/^comment:/, 'Comment'], [/^fence:/, 'Code block'], [/^hr$/, 'Divider'], [/^>$/, 'Quote marker'], [/^</, 'HTML tag'], [/^\\$/, 'Escape']];
 function formatSub(ta, tb) {
@@ -2749,7 +2752,6 @@ function build(A, B, items, ctx) {
   if (A.lead !== B.lead) layout();
   return { hunks, entries, layout: L ? L.id : null };
 }
-function wsOf(t) { return t.pre; }
 // soft line breaks (and the indentation around them) count as a plain space; everything else is compared exactly
 function wsSig(t) { return t.first ? '' : t.pre.replace(/[ \t]*[\n\u2028][ \t]*/g, ' '); }
 
@@ -2965,7 +2967,20 @@ function docStats(D) {
     readingMin: words / 238,
   };
 }
-function countDoc(text, opt) { const D = parseDoc(text, opt || {}); let words = 0; for (const t of D.toks) if (isWord(t)) words++; return { words, paras: D.paras.length }; }
+// The text last counted, as read (D), with the settings that read it (o). At each pause in typing the page counts the
+// words of the box typed in and then compares the two texts: the comparison takes that reading (take) instead of
+// reading the text again. Only once, since a comparison changes what it reads. And the next comparison lets go of a
+// reading it didn't take (a text pasted with Windows line breaks is counted as pasted, then held by its box without
+// them), so no reading stays in memory past it.
+let lastCount = null;
+function readDoc(text, opt, take) {
+  const o = (opt.paraMode || 'auto') + ' ' + !!opt.markdown, c = lastCount;
+  if (c && c.o === o && c.D.text === String(text || '')) { if (take) lastCount = null; return c.D; }
+  const D = parseDoc(text, opt);
+  if (!take) lastCount = { o, D };
+  return D;
+}
+function countDoc(text, opt) { const D = readDoc(text, opt || {}, false); let words = 0; for (const t of D.toks) if (isWord(t)) words++; return { words, paras: D.paras.length }; }
 const countWords = (text, opt) => countDoc(text, opt).words;
 
 /* ---------- main entry ---------- */
@@ -2973,19 +2988,17 @@ const now = () => (typeof performance !== 'undefined' ? performance : Date).now(
 function compare(textA, textB, opt) {
   const t0 = now();
   opt = Object.assign({ paraMode: 'auto', markdown: true, moves: true }, opt || {});
-  const A = parseDoc(textA, opt), B = parseDoc(textB, opt);
+  const A = readDoc(textA, opt, true), B = readDoc(textB, opt, true);
+  lastCount = null; // (see readDoc)
   const idf = computeIdf(A, B);
   // T: how alike two sentences have to be to line up as one sentence edited; MT: to be read as one sentence moved
   const ctx = { idf, T: 0.45, MT: 0.5, kid: keyInterner(), approx: false };
   const same = A.text === B.text;
   const items = same ? A.units.map((u, i) => ({ k: u.kind === 'e' ? 'eof' : u.kind === 'p' ? 'pb' : 'pair', a: [i], b: [i], exact: true })) : alignUnits(A, B, ctx);
   if (!same) { reorderRuns(items); if (opt.moves) detectMoves(items, A, B, ctx); }
-  // words seen in lower case anywhere (a capitalized one at a sentence start is then not taken for a name),
-  // and how much the texts rely on accents
+  // words seen in lower case anywhere (a capitalized one at a sentence start is then not taken for a name)
   const lower = new Set(), caps = new Set(); // caps: words capitalized in mid-sentence, the evidence for a name
   for (const D of [A, B]) for (const t of D.toks) if (t.kind === K_W) { if (/^\p{Ll}/u.test(t.t)) lower.add(bare(t.k)); else if (t.cap) caps.add(bare(t.k)); }
-  const smp = (A.text.slice(0, 100000) + B.text.slice(0, 100000)).normalize('NFD');
-  const letters = (smp.match(/\p{L}/gu) || []).length, marked = (smp.match(/\p{Script=Latin}[\u0300-\u036F]/gu) || []).length;
   // German or English? Their commonest words tell (German writes its nouns with a capital: see isName)
   // (dd: how often "der" and "die" stand, and how often a capital word follows each)
   let de = 0, art = 0, en = 0;
@@ -2997,7 +3010,7 @@ function compare(textA, textB, opt) {
     else if (DE_ART.has(k)) { art++; const c = dd[k]; if (c) { c[0]++; if (capWord(D.toks[i + 1])) c[1]++; } }
     else if (ENGLISH.has(k)) en++;
   }
-  CUR = { A, B, lower, caps, marks: letters ? marked / letters : 0, nouns: de + art >= 3 && de + art > 2 * en && (de > 0 || (nounsAfter(dd.der) && nounsAfter(dd.die))) };
+  CUR = { A, B, lower, caps, nouns: de + art >= 3 && de + art > 2 * en && (de > 0 || (nounsAfter(dd.der) && nounsAfter(dd.die))) };
   let built;
   try { built = build(A, B, items, ctx); classifyAll(A, B, built.hunks); } finally { CUR = null; }
   const { hunks, entries, layout } = built;
@@ -3327,7 +3340,7 @@ function renderUnified(M, o) {
         if (entries[y].k === '+' && !fi) fi = B.toks[entries[y].b];
       }
       // what follows the run when its words are dropped: a space there, or the end of the paragraph, keeps the text tidy
-      const nx = entries[y], sp = t => !!t && !t.first && /\s/.test(wsOf(t)), after = t => !t || t.kind === K_PB || t.kind === K_EOF || sp(t);
+      const nx = entries[y], sp = t => !!t && !t.first && /\s/.test(t.pre), after = t => !t || t.kind === K_PB || t.kind === K_EOF || sp(t);
       const nA = nx && nx.k !== '+' ? A.toks[nx.a] : null, nB = nx && nx.k !== '-' ? B.toks[nx.b] : null;
       const okA = fd ? sp(fd) : after(nA), okB = fi ? sp(fi) : after(nB);
       // (A line break is pulled out only when both sides open with one. Otherwise it goes with its side, in a mark of its
@@ -3443,7 +3456,7 @@ function textOf(D, list, max) {
     const tk = D.toks[t];
     if (tk.kind === K_PB) { brk = !!s; continue; }
     if (tk.kind === K_EOF) continue;
-    if (brk) { s += ' ¶ '; brk = false; } else if (s && wsOf(tk)) s += ' ';
+    if (brk) { s += ' ¶ '; brk = false; } else if (s && tk.pre) s += ' ';
     s += tk.t;
     if (max && s.length > max) return s.slice(0, max) + '…';
   }
@@ -3459,9 +3472,9 @@ function contextBefore(M, h, nWords) {
     if (e.k === '-' || e.mv === 'src') continue; // (the old place of moved text holds no text of the revision)
     const t = B.toks[e.b];
     if (t.kind === K_PB || t.kind === K_EOF) { start = true; break; }
-    if (t.kind === K_M) { gap = gap || !!wsOf(t); continue; }
+    if (t.kind === K_M) { gap = gap || !!t.pre; continue; }
     s = t.t + (gap ? ' ' : '') + s;
-    gap = !!wsOf(t) && !t.first;
+    gap = !!t.pre && !t.first;
     start = !!t.first;
     if (isWord(t)) cnt++;
   }
@@ -3500,13 +3513,15 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.1.5', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.1.6', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const pl = (n, w) => n.toLocaleString() + ' ' + w + (n === 1 ? '' : 's');
+// a row of choices shows which of its buttons is on (on: says for each one)
+const pressed = (buttons, on) => { for (const b of buttons) { const v = on(b); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); } };
 
 /* ---------- icons ---------- */
 const ICONS = {
@@ -3921,7 +3936,7 @@ function renderAll() {
   computeVis();
   renderTop(); renderSummary(); renderFilters(); renderList(); renderDoc(); updateNav(); updatePanelBtn();
   if (st.tab === 'insights') renderInsights();
-  $$('#viewSeg button').forEach(b => { const on = b.dataset.view === S.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  pressed($$('#viewSeg button'), b => b.dataset.view === S.view);
   $('#results').classList.toggle('nopanel', !S.panel);
 }
 function renderTop() {
@@ -3941,7 +3956,7 @@ function renderDoc() {
   let html = '';
   if (M.stats.approx && S.view !== 'final') html += banner('These texts are long and very different, so Diffy used a faster, approximate comparison in places: some changes may be grouped more coarsely than usual.', true);
   if (S.view === 'final') {
-    $$('#pendSeg button').forEach(b => { const on = (b.dataset.pend === 'new') === st.pendNew; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    pressed($$('#pendSeg button'), b => (b.dataset.pend === 'new') === st.pendNew);
     let acc = 0, rej = 0; for (const v of st.dec.values()) v === 'acc' ? acc++ : rej++;
     const pend = M.order.length - acc - rej;
     $('#pendWrap').hidden = pend === 0;
@@ -4246,11 +4261,9 @@ function go(delta) {
 }
 function goFlag(delta) {
   if (S.view === 'final') return;
-  const v = st.vis, flagged = v.filter(id => st.M.hunks[id].flags.length);
-  if (!flagged.length) { toast('No flagged changes are shown.'); return; }
-  const i = v.indexOf(st.cur);
-  let next = delta > 0 ? flagged.find(id => v.indexOf(id) > i) : flagged.slice().reverse().find(id => v.indexOf(id) < (i < 0 ? v.length : i));
-  if (next == null) next = delta > 0 ? flagged[0] : flagged[flagged.length - 1];
+  // the first flagged change after the selected one (going back: before it), and then on round the list
+  const v = delta > 0 ? st.vis : st.vis.slice().reverse(), next = v.slice(v.indexOf(st.cur) + 1).concat(v).find(id => st.M.hunks[id].flags.length);
+  if (next == null) { toast('No flagged changes are shown.'); return; }
   select(next, { card: true });
 }
 function reviewDone() {
@@ -4358,7 +4371,7 @@ function setView(v) {
   const anchor = topAnchor();
   if (v !== 'final') st.lastDoc = v;
   S.view = v; save();
-  $$('#viewSeg button').forEach(b => { const on = b.dataset.view === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  pressed($$('#viewSeg button'), b => b.dataset.view === v);
   renderDoc();
   requestAnimationFrame(() => restoreAnchor(anchor));
 }
@@ -4885,7 +4898,7 @@ const segCtl = (key, opts) => '<div class="seg" role="group" aria-labelledby="lb
 const tglCtl = key => '<button class="tgl' + (S[key] ? ' on' : '') + '" data-tgl="' + key + '" role="switch" aria-checked="' + !!S[key] + '" aria-labelledby="lbl-' + key + '"></button>';
 // an open Settings dialog shows the settings as they are now, in place (Ctrl+Z can put a comparison setting back)
 function syncSettings(m) {
-  for (const seg of $$('[data-set]', m)) for (const b of $$('button', seg)) { const on = String(S[seg.dataset.set]) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  for (const seg of $$('[data-set]', m)) pressed($$('button', seg), b => String(S[seg.dataset.set]) === b.dataset.v);
   for (const b of $$('[data-tgl]', m)) { const on = !!S[b.dataset.tgl]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
 }
 const setRow = (key, label, hint, ctl) => '<div class="set"><div class="lbl"><div id="lbl-' + key + '">' + label + '</div>' + (hint ? '<small>' + hint + '</small>' : '') + '</div>' + ctl + '</div>';
@@ -4911,8 +4924,8 @@ function openSettings() {
       m.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         const seg = b.closest('[data-set]');
-        if (seg && b.dataset.v) { S[seg.dataset.set] = b.dataset.v; $$('button', seg).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); save(); onSetting(seg.dataset.set); }
-        else if (b.dataset.tgl) { const k = b.dataset.tgl; S[k] = !S[k]; b.classList.toggle('on', S[k]); b.setAttribute('aria-checked', S[k]); save(); onSetting(k); }
+        if (seg && b.dataset.v) { S[seg.dataset.set] = b.dataset.v; syncSettings(m); save(); onSetting(seg.dataset.set); }
+        else if (b.dataset.tgl) { const k = b.dataset.tgl; S[k] = !S[k]; syncSettings(m); save(); onSetting(k); }
         else if (b.hasAttribute('data-reset')) {
           try { localStorage.removeItem(LS); } catch (x) { /* ignore */ }
           S = JSON.parse(JSON.stringify(DEF)); st.pendNew = true; st.lastDoc = S.view;

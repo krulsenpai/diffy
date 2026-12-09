@@ -2,6 +2,13 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.6
+
+Diffy is faster with long texts. Nothing you see changes: every comparison gives exactly the result it gave before.
+
+- **Long texts are read much faster.** A text with many short lines, as plain-text books, emails and text copied from a PDF have, took far longer to read than its length called for: such a book took nearly two seconds just to read, before the comparison even began. Now it is read about six times as fast, and comparing two editions of it takes about a third of the time. A long text in whole paragraphs, as most Word documents are, is read about twice as fast.
+- **Typing and comparing are lighter.** At each pause in your typing, Diffy counted the words of the box you typed in, then read that same text again to compare it. Now the comparison uses the reading it already has. With two texts of about 12,000 words, what Diffy does at each pause now takes about half the time.
+
 ## 1.1.5
 
 A small fix to how Diffy keeps your decisions while you edit.
