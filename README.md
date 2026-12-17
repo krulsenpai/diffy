@@ -135,8 +135,8 @@ It is a static file. Fork the repo, turn on GitHub Pages, done.
 Edit the script in `diffy.html`, then:
 
 ```bash
-node rehash.mjs        # re-pin the script's hash, or the browser won't run your edit
-node --test tests/     # a few seconds, no dependencies
+node rehash.mjs                # re-pin the script's hash, or the browser won't run your edit
+node --test tests/*.test.mjs   # a few seconds, no dependencies
 ```
 
 The tests check, among other things, that accepting or rejecting every change gives back your exact text.

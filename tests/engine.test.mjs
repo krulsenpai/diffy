@@ -1,9 +1,9 @@
-// Tests of the engine and of the file reader. Run them with:  node --test tests/
+// Tests of the engine and of the file reader. Run them with:  node --test tests/*.test.mjs
 // No dependencies and no browser. After editing the script in diffy.html, run node rehash.mjs first.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { html, script, cspHash, scriptHash, Engine as E, EX_A, EX_B, random, readFile, zip, decisions } from './diffy.mjs';
+import { html, script, cspHash, scriptHash, Engine as E, newEngine, EX_A, EX_B, random, readFile, zip, decisions } from './diffy.mjs';
 
 const file = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 
@@ -263,6 +263,56 @@ test('words and paragraphs are counted the way the comparison reads the text', (
   assert.deepEqual(E.countDoc('First line\nsecond line\n', { paraMode: 'line' }), { words: 4, paras: 2 });
   assert.equal(E.countWords(EX_A, {}), 141);
   assert.deepEqual(E.countDoc('', {}), { words: 0, paras: 0 });
+});
+
+test('a comparison made after counting the words comes out exactly as one made without counting', () => {
+  // At each pause in typing, Diffy counts the words of a box and then compares the two texts, and the comparison takes
+  // the text as the count read it instead of reading it again (1.1.6). A comparison changes what it reads, so one reading
+  // may serve one side of one comparison only, and only for the same text read with the same settings. The reference is
+  // a second engine that never counts, and so reads every text afresh.
+  const fresh = newEngine(), used = new WeakSet(), isWord = t => t.kind === E.K.W || t.kind === E.K.N;
+  // what a comparison shows and gives back: the list, both views, CriticMarkup, and the Final text with every third change
+  // accepted, every third rejected and the rest undecided, taken one way and then the other
+  const shows = (X, M) => ({
+    list: labels(M), stats: { ...M.stats, ms: 0 },
+    inline: X.renderUnified(M, { markup: true }), split: X.renderSplit(M, { markup: true }),
+    critic: X.critic(M, h => h.ord % 3 === 0 ? 'acc' : h.ord % 3 === 1 ? 'rej' : null),
+    final: [true, false].map(pend => X.merge(M, h => h.ord % 3 === 0 ? true : h.ord % 3 === 1 ? false : pend, pend)),
+  });
+  const count = (text, opt, where) => {
+    const D = fresh._t.parseDoc(text, opt);
+    assert.deepEqual(E.countDoc(text, opt), { words: D.toks.filter(isWord).length, paras: D.paras.length }, 'the count with ' + JSON.stringify(opt) + where);
+  };
+  const compare = (a, b, opt, where) => {
+    const M = E.compare(a, b, opt);
+    where += ', with ' + JSON.stringify(opt);
+    assert.ok(M.A !== M.B, 'each side has a reading of its own' + where);
+    assert.ok(!used.has(M.A) && !used.has(M.B), 'a reading serves one comparison only' + where);
+    used.add(M.A); used.add(M.B);
+    assert.deepEqual(shows(E, M), shows(fresh, fresh.compare(a, b, opt)), 'the comparison' + where);
+  };
+  const [, a, b] = PAIRS.find(p => p[0] === 'Markdown'), [, wa, wb] = PAIRS.find(p => p[0] === 'wrapped email'), o = { paraMode: 'auto', markdown: true, moves: true };
+  count(a, o, ''); compare(a, b, o, ': it takes the reading of the original');
+  compare(a, b, o, ': the next comparison reads the texts again');
+  count(b, o, ''); compare(b, b, o, ': a text compared with itself');
+  count(a, o, ''); compare(a, b, { ...o, markdown: false }, ': counted with Markdown, compared without');
+  count(wa, o, ''); compare(wa, wb, { ...o, paraMode: 'line' }, ': counted by paragraphs, compared line by line');
+  count(a, {}, ''); compare(a, b, {}, ': counted and compared with the engine’s defaults, which differ for Markdown');
+  count(a.replace(/\n/g, '\r\n'), o, ''); compare(a, b, o, ': counted with Windows line breaks, compared without');
+  count(a, o, ''); count(b, o, ''); compare(a, b, o, ': both texts counted, the revised one last');
+  // then counts and comparisons in any order, with settings switched between them
+  const rnd = random(116), settings = () => rnd() < 0.1 ? {} : { paraMode: rnd.pick(['auto', 'blank', 'line']), markdown: rnd() < 0.6, moves: rnd() < 0.8 };
+  for (let run = 0; run < 150; run++) {
+    const p = randomPair(rnd), texts = [p.a, p.b, mutate(p.b, rnd), p.a.replace(/\n/g, '\r\n')];
+    let opt = p.opt;
+    for (let step = 0; step < 6; step++) {
+      const where = ' (run ' + run + ', step ' + step + ')';
+      if (rnd() < 0.2) opt = settings();
+      for (let c = Math.floor(rnd() * 3); c > 0; c--) count(rnd.pick(texts), rnd() < 0.8 ? opt : settings(), where);
+      const x = rnd.pick(texts);
+      compare(x, rnd() < 0.15 ? x : rnd.pick(texts), opt, where);
+    }
+  }
 });
 
 /* ---------- rendering ---------- */
@@ -1443,6 +1493,80 @@ const hist = list => list.map(u => u.state ? 'a fresh start' : u);
 const stateOf = d => JSON.stringify([d.ta.value, d.tb.value, d.S, [...d.st.dec], hist(d.st.undo)]);
 const yours = (n, what) => ' Your ' + n + (n === 1 ? ' decision is ' : ' decisions are ') + what + '.';
 
+// Two changes. The filters can hide the first (who pays) and leave just the amount.
+function payment() {
+  const d = decisions();
+  d.set('The team pays $10.', 'The club pays $12.');
+  d.ensureModel(); d.computeVis();
+  assert.equal(d.st.vis.length, 2);
+  return d;
+}
+function amountOnly(d) {
+  d.S.hidden = { reword: true }; d.computeVis();
+  assert.deepEqual(d.st.vis, [d.st.M.order[1]]);
+}
+
+test('decisions: Accept shown and Reject shown offer no Undo when nothing changed, even with a hidden decision last', () => {
+  for (const val of ['acc', 'rej']) {
+    const d = payment(), [who, amount] = d.st.vis;
+    d.decide([amount], val); d.decide([who], 'rej');
+    amountOnly(d);
+    const before = stateOf(d), final = finalOf(d);
+    d.bulk(val);
+    assert.ok(!d.onScreen.some(t => t.undo));
+    assert.match(d.toasts.at(-1), val === 'acc' ? /already accepted/ : /already rejected/);
+    assert.deepEqual([stateOf(d), finalOf(d)], [before, final]);
+    d.undo(); // Ctrl+Z still undoes the last real decision
+    assert.deepEqual([...d.st.dec], [[amount, val]]);
+    d.bulk(val);
+    assert.match(d.toasts.at(-1), /1 change hidden by filters is still undecided/);
+    d.redo(); assert.equal(stateOf(d), before);
+  }
+});
+
+test('decisions: Accept shown counts and undoes just the decisions it changed, and Clear restores the mix', () => {
+  const d = payment(), [who, amount] = d.st.vis;
+  d.decide([who], 'acc'); d.decide([amount], 'rej');
+  const before = stateOf(d);
+  d.bulk('acc');
+  assert.equal(d.toasts.at(-1), 'Accepted 1 shown change.');
+  assert.equal(finalOf(d), 'The club pays $12.');
+  d.pressUndo(); assert.equal(stateOf(d), before);
+  d.clearDecisions(); assert.equal(d.st.dec.size, 0);
+  d.pressUndo(); assert.equal(stateOf(d), before);
+  d.redo(); assert.equal(d.st.dec.size, 0);
+  d.bulk('rej'); d.bulk('rej');
+  assert.ok(!d.onScreen.some(t => t.undo), 'the second press replaces the first message');
+  d.undo(); assert.equal(d.st.dec.size, 0);
+});
+
+test('decisions: the Undo for a group or Clear disappears and cannot undo a later decision', () => {
+  for (const clear of [false, true]) {
+    const d = payment(), [who] = d.st.vis;
+    amountOnly(d); d.bulk('acc');
+    if (clear) d.clearDecisions();
+    const oldUndo = d.onScreen.at(-1).undo;
+    d.S.hidden = {}; d.computeVis();
+    d.decide([who], 'rej');
+    assert.ok(!d.onScreen.some(t => t.undo));
+    oldUndo();
+    assert.equal(finalOf(d), 'The team pays $12.');
+    assert.equal(d.st.dec.get(who), 'rej');
+  }
+});
+
+test('decisions: when typing removes a group, its Undo cannot reach the decision underneath', () => {
+  const d = payment();
+  d.decide([d.st.vis[0]], 'rej');
+  amountOnly(d); d.bulk('acc');
+  const oldUndo = d.onScreen.at(-1).undo;
+  d.set(d.ta.value, 'The club pays $10.'); d.ensureModel();
+  assert.ok(!d.onScreen.some(t => t.undo));
+  oldUndo();
+  assert.equal(finalOf(d), 'The team pays $10.');
+  d.undo(); assert.equal(finalOf(d), 'The club pays $10.');
+});
+
 test('decisions: one word rejected in a moved paragraph, then "Detect moved text" switched off, leaves the paragraph in', () => {
   // the paragraph used to be rejected as a whole at its new place, and vanished from the Final text
   const d = decisions(); d.set(...MOVED); const M = d.ensureModel();
@@ -1579,9 +1703,9 @@ test('decisions: the example\'s note to press Compare goes with Compare, and one
   // (it stayed on the results screen for its last seconds, Undo or not. Compare takes the "compare" ones away: see
   // showResults)
   const d = decisions(); d.loadExample(false);
-  assert.deepEqual(d.onScreen, [{ m: 'Loaded the example. Press Compare to see what changed.', key: 'compare' }], 'into empty boxes');
+  assert.deepEqual(d.onScreen, [{ m: 'Loaded the example. Press Compare to see what changed.', key: 'compare', undo: null }], 'into empty boxes');
   const e = decisions(); e.set('My own draft.\n', ''); e.loadExample(false);
-  assert.deepEqual(e.onScreen, [{ m: 'Loaded the example.', key: 'text' }], 'over a text of your own');
+  assert.deepEqual(e.onScreen.map(t => [t.m, t.key, typeof t.undo]), [['Loaded the example.', 'text', 'function']], 'over a text of your own');
 });
 
 test('the line beside Compare shows what the example holds after a long, slow comparison, and leaves long texts to Compare', () => {

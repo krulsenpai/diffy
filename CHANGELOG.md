@@ -2,6 +2,10 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.7
+
+**Undo in a message reverses only the action it describes.** If you pressed "Reject shown" when every visible change was already rejected, Undo could reverse an earlier decision, even one hidden by your filters. "Accept shown" and "Reject shown" now count only the decisions they changed and offer Undo only when something changed. Once you make another decision, the earlier Undo button disappears. This also applies to "Clear decisions".
+
 ## 1.1.6
 
 Diffy is faster with long texts. Nothing you see changes: every comparison gives exactly the result it gave before.
