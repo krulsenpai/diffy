@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.1.7: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.1.8: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gpeSkeHHDHy/YUYIpYakuafIEK3txf/6OGDT1J3tj6M='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sW8Nug4yTOQeOZpbxCSKCtRBRH5U3XQX1Ul3qGK/SpA='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -698,8 +698,8 @@ const CATS = {
   polarity: { tier: 'meaning', label: 'Polarity', desc: 'Negations added or removed, and reversals like increase → decrease. A box ticked or cleared, and a comparison turned round (≤ → ≥).' },
   number:   { tier: 'meaning', label: 'Numbers & dates', desc: 'Changed figures, amounts, units, currencies, signs, versions, months and days.' },
   modal:    { tier: 'meaning', label: 'Obligation', desc: 'may ↔ must, should ↔ will: shifts in obligation or certainty.' },
-  scope:    { tier: 'meaning', label: 'Scope', desc: 'all, some, only, always, most: who or how much a claim covers.' },
-  name:     { tier: 'meaning', label: 'Names', desc: 'Proper nouns: people, places, organizations, terms.' },
+  scope:    { tier: 'meaning', label: 'Scope', desc: 'Words such as all, some, certain, only or knowingly that change what a statement covers.' },
+  name:     { tier: 'meaning', label: 'Names', desc: 'People, places, organizations, defined terms and changes of role such as buyer → seller.' },
   lookalike:{ tier: 'meaning', label: 'Look-alikes', desc: 'A word swapped for one that looks almost the same (house → horse, liable → viable), or text that looks identical but isn’t: letters from another alphabet, invisible or direction-changing characters.' },
   link:     { tier: 'meaning', label: 'Links', desc: 'A link, web address or email now points somewhere else.' },
   tone:     { tier: 'meaning', label: 'Tone', desc: 'Hedges and intensifiers: probably, clearly, very, “!”, emoji.' },
@@ -730,7 +730,7 @@ const FLAG_ORDER = ['polarity', 'number', 'modal', 'scope', 'name', 'lookalike',
 const S = s => new Set(s.split(' '));
 const NEG = S('not no never none nobody nothing nowhere neither nor without cannot unless hardly barely scarcely');
 const MODAL = S('can could may might must shall should will would ought need needs required require requires mandatory optional obligatory recommended recommend recommends advised allowed permitted forbidden prohibited expected supposed');
-const SCOPE = S('all every each any some most many much few fewer several both either neither only solely exclusively always often usually generally typically frequently sometimes occasionally rarely seldom mostly mainly largely entirely partly partially completely fully wholly majority minority nearly almost approximately roughly exactly precisely least more less everyone everybody everything everywhere anyone anything whole half sole except excluding');
+const SCOPE = S('all every each any some certain most many much few fewer several both either neither only solely exclusively always often usually generally knowingly typically frequently sometimes occasionally rarely seldom mostly mainly largely entirely partly partially completely fully wholly majority minority nearly almost approximately roughly exactly precisely least more less everyone everybody everything everywhere anyone anything whole half sole except excluding');
 const TONE = S('maybe perhaps possibly probably likely apparently arguably seemingly presumably supposedly allegedly reportedly somewhat slightly fairly quite rather pretty very really extremely highly incredibly absolutely totally utterly definitely certainly clearly obviously undoubtedly surely simply just actually basically essentially literally truly deeply strongly significantly substantially considerably dramatically vastly marginally hopefully unfortunately fortunately sadly luckily frankly honestly admittedly seem seems seemed appear appears appeared suggest suggests suggested think believe feel suspect guess assume');
 const ARTICLES = S('a an the');
 const UNITS_N = dict({ zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, dozen: 12, twice: 2, thrice: 3 });
@@ -2226,12 +2226,43 @@ function findReversal(rem, add) {
 // A capitalised word after "the", "this" or "each" is a term a contract defines ("the Tenant", "this Agreement"): it has
 // one spelling, unlike a person's name, so a letter put right in it is a spelling fix (see typoEvidence).
 const DEFINED = S('the this these those each any every such');
-// the parties of a contract, a case or a letter, named by their part in it (see classifyTok: a change of word order)
-const ROLE = S('employer employee landlord tenant lessor lessee licensor licensee buyer seller vendor purchaser supplier customer client ' +
+// The parties of a contract, a case or a letter, named by their part in it. Compare by role, but quote the actual words.
+const ROLE = S('employer employee personnel landlord tenant lessor lessee licensor licensee buyer seller vendor purchaser supplier customer client ' +
   'contractor subcontractor borrower lender debtor creditor mortgagor mortgagee grantor grantee assignor assignee guarantor beneficiary ' +
   'trustee plaintiff defendant claimant respondent appellant applicant petitioner witness victim prosecutor parent child husband wife ' +
   'owner occupier agent principal insurer insured provider recipient sender receiver donor manufacturer distributor franchisor franchisee party');
-const isRole = t => { if (t.kind !== K_W) return false; const k = bare(t.k); return ROLE.has(k) || ROLE.has(k.replace(/s$/, '')) || ROLE.has(k.replace(/es$/, '')) || k === 'parties' || k === 'children'; };
+const ROLE_PLURALS = dict({ parties: 'party', children: 'child', witnesses: 'witness', wives: 'wife', beneficiaries: 'beneficiary' });
+// Changing the word for the same side of a sale ("customers" → "clients") doesn't switch sides.
+// Capitalized terms such as "the Buyer" still get the ordinary name check.
+const TRADE_ROLE = dict({ customer: 'buyer', client: 'buyer', purchaser: 'buyer', vendor: 'seller', supplier: 'seller', provider: 'seller' });
+function roles(toks) {
+  const out = [];
+  for (const t of toks) if (t.kind === K_W && !t.k.startsWith('~')) {
+    const k = t.k.replace(/'s$/, '');
+    const role = ROLE_PLURALS[k] || (ROLE.has(k) ? k : k.replace(/s$/, ''));
+    if (ROLE.has(role)) out.push({ text: t.t, role, side: TRADE_ROLE[role] || role });
+  }
+  return out;
+}
+function roleChange(wa, wb) {
+  const a = roles(wa), b = roles(wb);
+  if (!a.length || !b.length) return '';
+  const ka = a.map(r => r.side), kb = b.map(r => r.side);
+  if (arrEq(ka, kb)) return '';
+  const x = a.map(r => r.text), y = b.map(r => r.text);
+  // "The customer pays the supplier" → "The provider pays the client": both sides used new
+  // words but the roles switched places. A count alone would miss this.
+  if (msEq(ka, kb)) return 'Changed places: ' + qList(x) + ' → ' + qList(y);
+  // Match identical words first, then forms of one word, then synonyms. Where "customers
+  // and the buyer" becomes "seller and the customer", it is "buyer" that went.
+  const byWord = new Map(a.concat(b).map(r => [r.text, r]));
+  let d = msDiff(x, y);
+  for (const field of ['role', 'side']) {
+    const items = words => words.map(text => ({ text, key: byWord.get(text)[field] }));
+    d = diffBy(items(d.rem), items(d.add));
+  }
+  return d.rem.length && d.add.length ? 'Role changed: ' + changeText(d) : '';
+}
 // German writes every noun with a capital (see isName). Its small words open a sentence with a capital and name no one:
 // the articles and words like them, the prepositions, and the polite "Sie" and "Ihre", which have a capital wherever
 // they stand ("Diese Wohnung", "Bei Kündigung", "Haben Sie Fragen?", "Ihre Zahlung").
@@ -2366,7 +2397,11 @@ function computeFlags(h, ia, ib, nearA, nearB) {
   }
   // "and" put where "or" was, or the other way round: both, or either
   const ja = ea.filter(w => w === 'and' || w === 'or'), jb = eb.filter(w => w === 'and' || w === 'or');
-  if (ja.length === jb.length && !msEq(ja, jb) && !F.some(f => f[0] === 'scope')) F.push(['scope', changeText(msDiff(ja, jb))]);
+  if (ja.length === jb.length && !msEq(ja, jb)) {
+    // A single edit can change both: "and services" → "or certain services".
+    const swap = changeText(msDiff(ja, jb)), scope = F.find(f => f[0] === 'scope');
+    if (scope) scope[1] = swap + ' · ' + scope[1]; else F.push(['scope', swap]);
+  }
   // a box ticked or cleared, a tick turned into a cross, the plus or minus of a grade, one comparison sign put for another
   const ya = yesNo(A, ta), yb = yesNo(B, tb);
   if (!msEq(ya, yb)) F.push(['polarity', changeText(msDiff(ya, yb))]);
@@ -2385,6 +2420,10 @@ function computeFlags(h, ia, ib, nearA, nearB) {
     if (y >= 0) { dnm.rem.splice(x, 1); dnm.add.splice(y, 1); }
   }
   if (dnm.rem.length || dnm.add.length) F.push(['name', changeText(dnm)]);
+  else if (!h.reorder && wa.length && wb.length) {
+    const change = roleChange(wa, wb);
+    if (change) F.push(['name', change]);
+  }
   // look-alikes: invisible or direction-changing characters, and words mixing alphabets (a Cyrillic "а" in "pаypal")
   const hn = hiddenNote(ta, tb);
   if (hn) F.push(['lookalike', hn]);
@@ -2477,7 +2516,7 @@ function classifyTok(h, ia, ib, nearA, nearB) {
     const na = inOrder(A, ia).filter(t => isName(A, t, true)).map(t => normTypo(t.t)), nb = inOrder(B, ib).filter(t => isName(B, t, true)).map(t => normTypo(t.t));
     if (na.length > 1 && !arrEq(na, nb)) addFlag(h, 'name', 'Changed places: ' + qList(na) + ' → ' + qList(nb));
     // and so when two parties are in small letters: "the employer pays the employee" → "the employee pays the employer"
-    const ra = inOrder(A, ia).filter(isRole).map(t => t.t), rb = inOrder(B, ib).filter(isRole).map(t => t.t);
+    const ra = roles(inOrder(A, ia)).map(r => r.text), rb = roles(inOrder(B, ib)).map(r => r.text);
     if (!h.flags.includes('name') && ra.length > 1 && !arrEq(ra.map(bare), rb.map(bare))) addFlag(h, 'name', 'Changed places: ' + qList(ra) + ' → ' + qList(rb));
     const [fa, fb] = figurePair(ia, ib).map(l => l.sort((p, q) => p.at - q.at));
     if (fa.length > 1 && !arrEq(fa.map(p => p.key), fb.map(p => p.key))) addFlag(h, 'number', 'Changed places: ' + qList(fa.map(p => p.text)) + ' → ' + qList(fb.map(p => p.text)));
@@ -3513,7 +3552,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.1.7', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.1.8', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3616,7 +3655,7 @@ function applyKeys() {
 /* ---------- toasts: stacked, so one can't wipe out another; errors stay longer and are announced right away ---------- */
 // a message goes when a new one of its kind comes, or when it is no longer true
 function dropToast(key, withButton = false) {
-  for (const t of $$('.toast', $('#toasts'))) if (t.dataset.key === key && (!withButton || t.querySelector('button'))) t.remove();
+  for (const t of $$('.toast', $('#toasts'))) if ((t.dataset.key === key || t.dataset.until === key) && (!withButton || t.querySelector('button'))) t.remove();
 }
 function toast(msg, o = {}) {
   const box = $('#toasts'), el = document.createElement('div');
@@ -3625,6 +3664,7 @@ function toast(msg, o = {}) {
   const tx = document.createElement('span'); tx.className = 'tx'; tx.textContent = msg; el.appendChild(tx);
   const key = o.key || (o.error ? 'error' : o.action ? 'action' : 'info');
   el.dataset.key = key;
+  if (o.until) el.dataset.until = o.until;
   dropToast(key);
   const dismiss = () => { clearTimeout(el._t); el.remove(); };
   if (o.action) {
@@ -3931,6 +3971,7 @@ function leaveResults() { if (history.state && history.state.diffy === 'results'
 const visible = h => h.flags.length ? h.flags.some(f => !S.hidden[f]) : !S.hidden[h.cat];
 function computeVis() {
   const M = st.M;
+  dropToast('filters'); // Only claims about the set just shown expire. Undo buttons and confirmations still apply.
   st.vis = M.order.filter(id => visible(M.hunks[id]));
   st.visSet = new Set(st.vis);
 }
@@ -4275,7 +4316,7 @@ function goFlag(delta) {
   select(next, { card: true });
 }
 function reviewDone() {
-  toast('Every shown change is reviewed.', { action: 'Open the final text', key: 'done', run: () => setView('final') });
+  toast('Every shown change is reviewed.', { action: 'Open the final text', key: 'done', until: 'filters', run: () => setView('final') });
   hideCard(true);
 }
 function act(val, advance) {
@@ -4296,13 +4337,14 @@ function act(val, advance) {
   }
 }
 function bulk(val) {
-  if (!st.vis.length) { toast('No changes are shown.', { key: 'undo' }); return; }
+  if (!st.vis.length) { toast('No changes are shown.', { key: 'undo', until: 'filters' }); return; }
   const step = decide(st.vis, val);
   const msg = step ? (val === 'acc' ? 'Accepted ' : 'Rejected ') + pl(step.ids.length, 'shown change') + '.'
     : 'All shown changes are already ' + (val === 'acc' ? 'accepted.' : 'rejected.');
   // the changes the filters hide are left as they were: say so, since the Final text applies the undecided ones
   const hid = st.M.order.filter(id => !st.visSet.has(id) && !st.dec.has(id)).length;
-  undoToast(msg + (hid ? ' ' + pl(hid, 'change') + ' hidden by filters ' + (hid === 1 ? 'is' : 'are') + ' still undecided.' : ''), step);
+  const note = msg + (hid ? ' ' + pl(hid, 'change') + (hid === 1 ? ' was' : ' were') + ' hidden by filters and left undecided.' : '');
+  if (step) undoToast(note, step); else toast(note, { key: 'undo', until: 'filters' });
 }
 function clearDecisions() {
   const step = decide([...st.dec.keys()], null);

@@ -2,6 +2,12 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.1.8
+
+- **“Meaning only” shows who pays.** Change “The buyer pays $10” to “The seller pays $12” and Diffy flags both the change of payer and the amount. You can accept or reject each separately. It also flags a switch like “The customer pays the supplier” becoming “The provider pays the client”.
+- **Two small words can change a promise.** Diffy now flags adding or removing “certain” or “knowingly”, as when “We don’t collect” becomes “We don’t knowingly collect”.
+- **Switching filters clears outdated messages.** A message saying all shown changes were reviewed, accepted or rejected goes away when you change filters. A working Undo button stays.
+
 ## 1.1.7
 
 **Undo in a message reverses only the action it describes.** If you pressed "Reject shown" when every visible change was already rejected, Undo could reverse an earlier decision, even one hidden by your filters. "Accept shown" and "Reject shown" now count only the decisions they changed and offer Undo only when something changed. Once you make another decision, the earlier Undo button disappears. This also applies to "Clear decisions".

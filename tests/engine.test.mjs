@@ -1365,6 +1365,72 @@ test('two parties that change places are flagged in small letters too', () => {
   assert.deepEqual(read('The quick brown fox jumps.', 'The brown quick fox jumps.'), ['Word order']);
 });
 
+test('one role replaced by another is flagged, even in small letters', () => {
+  for (const [a, b] of [
+    ['The landlord pays.', 'The tenant pays.'],
+    ['The buyer’s copy.', 'The seller’s copy.'],
+    ['GitHub employees may only access the content.', 'GitHub personnel may only access the content.'],
+    ['The service providers handle requests.', 'The clients handle requests.'],
+  ]) {
+    for (const [x, y] of [[a, b], [b, a]]) assert.ok(flagsOf(x, y).some(f => f.startsWith('name:')), x);
+  }
+  // A plural, another term for the same side of a sale, or a role on just one side isn't a switch of roles.
+  for (const [a, b] of [['buyer', 'buyers'], ['party', 'parties'], ['witness', 'witnesses'], ['child', 'children'],
+    ['third party vendors', 'service providers'], ['customer', 'client'], ['tennant', 'tenant'], ['member', 'buyer']]) {
+    assert.deepEqual(flagsOf('Ask the ' + a + ' first.', 'Ask the ' + b + ' first.'), [], a);
+  }
+  assert.deepEqual(flagsOf('The Buyer pays.', 'The Seller pays.'), ['name: “Buyer” → “Seller”']);
+});
+
+test('a role change quotes the words that actually changed, even when a similar role stays', () => {
+  const a = 'Notify the customer and the buyer.', b = 'Notify the seller and the customer.';
+  assert.deepEqual(flagsOf(a, b), ['name: Role changed: “buyer” → “seller”']);
+  assert.deepEqual(flagsOf(b, a), ['name: Role changed: “seller” → “buyer”']);
+});
+
+test('a role that becomes singular or plural is still the same role before matching synonyms', () => {
+  const a = 'Notify the customers and the buyer.', b = 'Notify the seller and the customer.';
+  assert.deepEqual(flagsOf(a, b), ['name: Role changed: “buyer” → “seller”']);
+  assert.deepEqual(flagsOf(b, a), ['name: Role changed: “seller” → “buyer”']);
+});
+
+test('switching who pays is flagged when both sides use different words for their roles', () => {
+  const a = 'The customer pays the supplier.', b = 'The provider pays the client.';
+  assert.deepEqual(flagsOf(a, b), ['name: Changed places: “customer”, “supplier” → “provider”, “client”']);
+  assert.deepEqual(flagsOf(b, a), ['name: Changed places: “provider”, “client” → “customer”, “supplier”']);
+  assert.deepEqual(flagsOf(a, 'The client pays the provider.'), []);
+  assert.deepEqual(flagsOf('The providers pay the clients.', 'The customers pay the vendors.'),
+    ['name: Changed places: “providers”, “clients” → “customers”, “vendors”']);
+});
+
+test('the role check reads the words still in force and skips struck roles', () => {
+  assert.deepEqual(flagsOf('The ~~buyer~~ pays.', 'The ~~seller~~ pays.'), []);
+  for (const b of ['The ~~buyer~~ seller pays.', 'The seller ~~buyer~~ pays.']) {
+    const a = 'The buyer pays.', M = E.compare(a, b, {});
+    assert.deepEqual(flagsOf(a, b), ['name: Role changed: “buyer” → “seller”']);
+    assert.deepEqual(flagsOf(b, a), ['name: Role changed: “seller” → “buyer”']);
+    assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
+  }
+});
+
+test('adding or removing “certain” or “knowingly” changes the scope of a statement', () => {
+  for (const [s, w] of [
+    ['We may collect certain information about your device.', 'certain'],
+    ['We don’t knowingly collect information from children under 13.', 'knowingly'],
+  ]) {
+    const plain = s.replace(w + ' ', '');
+    assert.deepEqual(flagsOf(s, plain), ['scope: Removed “' + w + '”']);
+    assert.deepEqual(flagsOf(plain, s), ['scope: Added “' + w + '”']);
+    assert.deepEqual(flagsOf(s, s.replace('information', 'data')), []);
+  }
+});
+
+test('a switch between “and” and “or” stays visible beside another change of scope', () => {
+  const a = 'We cover travel and services.', b = 'We cover travel or certain services.';
+  assert.deepEqual(flagsOf(a, b), ['scope: “and” → “or” · Added “certain”']);
+  assert.deepEqual(flagsOf(b, a), ['scope: “or” → “and” · Removed “certain”']);
+});
+
 test('a clause number replaced by another reads as one figure for another', () => {
   const M = E.compare('Clause 7. Rent is due.\n\nClause 8. The tenant pays.\n', 'Clause 7. Rent is due.\n\nClause 9. The tenant pays.\n', {});
   assert.deepEqual(M.order.flatMap(id => M.hunks[id].finfo.map(f => f[1])), ['“8” → “9”']);
@@ -1506,6 +1572,68 @@ function amountOnly(d) {
   assert.deepEqual(d.st.vis, [d.st.M.order[1]]);
 }
 
+test('decisions: Meaning only shows the change of payer and the amount, and each can be decided apart', () => {
+  const d = decisions();
+  d.set('The buyer pays $10.', 'The seller pays $12.');
+  const M = d.ensureModel();
+  assert.deepEqual(labels(M), ['Reworded [name]', 'Reworded [number]']);
+  assert.match(M.hunks[M.order[0]].finfo[0][1], /“buyer” → “seller”/);
+  d.S.hidden = d.presetHidden('meaning'); d.computeVis();
+  assert.deepEqual(d.st.vis, M.order);
+  d.decide([d.st.vis[0]], 'rej');
+  assert.equal(finalOf(d), 'The buyer pays $12.');
+  d.bulk('rej');
+  assert.equal(finalOf(d), 'The buyer pays $10.');
+  d.pressUndo();
+  assert.equal(finalOf(d), 'The buyer pays $12.');
+});
+
+test('decisions: changing filters retires an “already rejected” notice, but keeps a working Undo', () => {
+  for (const val of ['acc', 'rej']) {
+    const d = payment();
+    amountOnly(d); d.bulk(val);
+    d.S.hidden = d.presetHidden('all'); d.computeVis();
+    d.pressUndo();
+    assert.equal(d.st.dec.size, 0);
+    amountOnly(d); d.bulk(val); d.bulk(val);
+    assert.ok(d.onScreen.some(t => t.m.includes('already')));
+    d.S.hidden = d.presetHidden('all'); d.computeVis();
+    assert.ok(!d.onScreen.some(t => t.m.includes('already')));
+    assert.equal(d.st.dec.size, 1);
+    d.undo(); assert.equal(d.st.dec.size, 0);
+  }
+});
+
+test('decisions: switching filters keeps the Undo and Redo confirmations', () => {
+  const d = payment();
+  amountOnly(d); d.bulk('rej');
+  d.undo(); d.S.hidden = d.presetHidden('all'); d.computeVis();
+  assert.ok(d.onScreen.some(t => t.m === 'Undone.'));
+  d.redo(); amountOnly(d);
+  assert.ok(d.onScreen.some(t => t.m === 'Redone.'));
+  assert.equal(finalOf(d), 'The club pays $10.');
+});
+
+test('decisions: the message with Undo describes what was hidden when the group was decided', () => {
+  for (const val of ['acc', 'rej']) {
+    const d = payment();
+    amountOnly(d); d.bulk(val);
+    d.S.hidden = d.presetHidden('all'); d.computeVis();
+    assert.equal(d.st.vis.length, 2);
+    assert.match(d.onScreen.find(t => t.undo).m, /1 change was hidden by filters and left undecided/);
+    d.pressUndo(); assert.equal(d.st.dec.size, 0);
+  }
+});
+
+test('decisions: a completed keyboard review stops saying so when All reveals an undecided change', () => {
+  const d = payment();
+  amountOnly(d); d.st.cur = d.st.vis[0]; d.act('rej', true);
+  assert.ok(d.onScreen.some(t => t.key === 'done'));
+  d.S.hidden = d.presetHidden('all'); d.computeVis();
+  assert.ok(!d.onScreen.some(t => t.key === 'done'));
+  assert.equal(d.st.dec.size, 1);
+});
+
 test('decisions: Accept shown and Reject shown offer no Undo when nothing changed, even with a hidden decision last', () => {
   for (const val of ['acc', 'rej']) {
     const d = payment(), [who, amount] = d.st.vis;
@@ -1519,7 +1647,7 @@ test('decisions: Accept shown and Reject shown offer no Undo when nothing change
     d.undo(); // Ctrl+Z still undoes the last real decision
     assert.deepEqual([...d.st.dec], [[amount, val]]);
     d.bulk(val);
-    assert.match(d.toasts.at(-1), /1 change hidden by filters is still undecided/);
+    assert.match(d.toasts.at(-1), /1 change was hidden by filters and left undecided/);
     d.redo(); assert.equal(stateOf(d), before);
   }
 });

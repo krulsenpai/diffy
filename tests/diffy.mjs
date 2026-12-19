@@ -112,12 +112,12 @@ export function random(seed) {
 // The button "Try an example" (loadExample) and the line beside Compare (updateLive, as liveLine: what it shows is in
 // live.innerHTML) are cut out with them, and so is what a box does with an edit once it is made (boxInput, the page's
 // own input listener: its textChanged only counts the edit here, and leaves the comparing to the test).
-const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'boxInput', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'computeVis', 'bulk', 'clearDecisions', 'decide', 'undoToast', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
-const CALLED = ['ensureModel', 'computeVis', 'bulk', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'boxInput', 'noteEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
+const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'boxInput', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'TIER_CATS', 'presetHidden', 'computeVis', 'dropToast', 'reviewDone', 'act', 'bulk', 'clearDecisions', 'decide', 'undoToast', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
+const CALLED = ['ensureModel', 'presetHidden', 'computeVis', 'act', 'bulk', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'boxInput', 'noteEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);
   if (!m) return '';
-  if (script.startsWith('const', m.index)) return script.slice(m.index, script.indexOf('\n', m.index)); // (a one-line const)
+  if (script.startsWith('const', m.index)) return script.slice(m.index, script.indexOf(';\n', m.index) + 1); // TIER_CATS spans several lines
   // to the brace that closes the function, past strings and comments
   for (let j = script.indexOf('{', m.index), depth = 0, q = null; j < script.length; j++) {
     const c = script[j];
@@ -136,9 +136,10 @@ let make = null;
 // the page has them: a message goes when another of its kind comes, or when Diffy takes it away, and three at most
 // stay), and pressUndo() presses the Undo button still on screen.
 export function decisions() {
-  make ??= new Function('E', 'env', 'const { st, S, ta, tb } = env, noop = () => {}, afterDecide = noop, updateCounts = noop, updateLive = noop, save = noop, $ = () => env.live, textChanged = () => { st.version++; };\n' +
-    'const dropToast = (key, withButton = false) => { for (let i = env.onScreen.length - 1; i >= 0; i--) if (env.onScreen[i].key === key && (!withButton || env.onScreen[i].undo)) env.onScreen.splice(i, 1); };\n' +
-    'const toast = (m, o = {}) => { const key = o.key || (o.error ? "error" : o.action ? "action" : "info"); dropToast(key); env.onScreen.push({ m, key, undo: o.action === "Undo" ? o.run : null }); if (env.onScreen.length > 3) env.onScreen.shift();\n' +
+  make ??= new Function('E', 'env', 'const { st, S, ta, tb } = env, noop = () => {}, afterDecide = noop, hideCard = noop, updateCounts = noop, updateLive = noop, save = noop, $ = () => env.live, textChanged = () => { st.version++; };\n' +
+    // The real dropToast checks the key, the condition that ends a message and the presence of a button.
+    'const $$ = () => env.onScreen.map(t => ({ dataset: t, querySelector: () => t.undo, remove: () => env.onScreen.splice(env.onScreen.indexOf(t), 1) }));\n' +
+    'const toast = (m, o = {}) => { const key = o.key || (o.error ? "error" : o.action ? "action" : "info"); dropToast(key); env.onScreen.push({ m, key, ...o.until ? { until: o.until } : {}, undo: o.action === "Undo" ? o.run : null }); if (env.onScreen.length > 3) env.onScreen.shift();\n' +
     '  env.toasts.push(m); };\n' + DECISION_PARTS.map(cutOut).join('\n') + '\n' + cutOut('updateLive').replace(/^function updateLive\b/, 'function liveLine') +
     '\nObject.assign(S, JSON.parse(JSON.stringify(DEF)));\nreturn { untouched: typeof untouched === "object" ? untouched : undefined, ' + CALLED.map(n => n + ': typeof ' + n + ' === "function" ? ' + n + ' : undefined').join(', ') + ' };');
   const env = {
