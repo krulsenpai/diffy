@@ -1559,6 +1559,229 @@ const hist = list => list.map(u => u.state ? 'a fresh start' : u);
 const stateOf = d => JSON.stringify([d.ta.value, d.tb.value, d.S, [...d.st.dec], hist(d.st.undo)]);
 const yours = (n, what) => ' Your ' + n + (n === 1 ? ' decision is ' : ' decisions are ') + what + '.';
 
+test('identical replacements match both drafts exactly, including capitals, category and flags', () => {
+  const M = E.compare('I write to Smith daily. I meet Smith in town. They call Smith again. I visit Smith every week. I write to SMITH eventually. We call Smith next.',
+    'I write to Jones daily. I meet Jones in town. They call Jones again. I visit Brown every week. I write to JONES eventually. We call jones next.');
+  const matches = m => m.order.map(id => E.twins(m, m.hunks[id]));
+  assert.deepEqual(matches(M), [[1, 2], [0, 2], [0, 1], [], [], []]);
+  const names = E.compare('We saw Will again. I saw Will today. Will you come?', 'We saw May again. I saw May today. May you come?');
+  assert.deepEqual(matches(names), [[1], [0], []], 'the same words in a question have different flags');
+  const spelling = E.compare('They chose the colour again. I chose the colour too.', 'They chose the color again. I chose the color too.');
+  assert.deepEqual(matches(spelling), [[1], [0]]);
+  const different = E.compare(spelling.A.text, spelling.B.text);
+  different.hunks[1].cat = 'reword';
+  assert.deepEqual(matches(different), [[], []]);
+  const phrase = E.compare('Call my old friend today. Call my old friend tomorrow.', 'Call my new colleague today. Call my new colleague tomorrow.');
+  assert.deepEqual(matches(phrase), [[1], [0]]);
+  const hidden = E.compare('It looks good. We are good.', 'It looks go' + String.fromCharCode(0x200B) + 'od. We are go' + String.fromCharCode(0x200B) + 'od.');
+  assert.deepEqual(matches(hidden), [[1], [0]]);
+  assert.match(E.twinLabel(hidden, hidden.hunks[0]), /go\[ZWSP\]od/);
+});
+
+test('identical additions, removals, marks, spaces, moves and changes of word order stay separate', () => {
+  const a = 'We can visit now. He can visit too. I can visit later.', x = 'The corn is yellow today. ',
+    p = 'This is a long document for review. The town is quite a quiet place. ', q = 'My father likes the food here. We like to drive by the sea. ',
+    r = 'We can see the lake from here. The kitchen opens into the garden. ', s = 'A rabbit ran in front of the train. Everything stopped for a moment. ';
+  for (const [old, revised, cat] of [
+    [a, a.replaceAll('can', 'can not'), 'added'], [a.replaceAll('can', 'can not'), a, 'removed'],
+    [a.replaceAll('can', 'can,'), a.replaceAll('can', 'can:'), 'punct'], [a, a.replaceAll('can ', 'can  '), 'space'],
+    [x + p + q + x + r + s, p + x + q + r + x + s, 'moved'],
+    ['He will not leave now. She will not leave tomorrow.', 'He will leave now not. She will leave tomorrow not.', 'order'],
+  ]) {
+    const M = E.compare(old, revised);
+    assert.ok(M.order.length >= 2 && M.order.every(id => M.hunks[id].cat === cat), cat);
+    for (const id of M.order) assert.deepEqual(E.twins(M, M.hunks[id]), [], cat);
+  }
+});
+
+function rename(n) {
+  const d = decisions(), a = Array.from({ length: n }, (_, i) => 'We called Smith on day ' + (i + 1) + '.').join(' ');
+  d.set(a, a.replaceAll('Smith', 'Jones')); d.ensureModel(); d.computeVis();
+  assert.equal(d.st.vis.length, n);
+  return d;
+}
+const offer = d => d.onScreen.find(t => t.key === 'twins');
+
+test('decisions: a group of prices leaves a deadline, another currency and a percentage alone', () => {
+  const a = 'The fee is $10. We need 10 days. We charge $10. Refund $10 today. Pay 10% later. It costs £10.';
+  const b = a.replaceAll('10', '12'), d = decisions();
+  d.set(a, b); d.ensureModel(); d.computeVis();
+  assert.deepEqual(d.pendingTwins(d.st.M.hunks[0]), [2, 3]);
+  d.decide([0], 'rej');
+  assert.equal(offer(d).m, '“$10” → “$12” · 2 still undecided');
+  offer(d).run();
+  assert.equal(finalOf(d), b.replaceAll('$12', '$10'));
+  assert.equal(d.st.dec.size, 3);
+  d.pressUndo(); assert.equal(finalOf(d), b.replace('$12', '$10'));
+});
+
+test('identical replacements keep the spacing of each phrase and skip changes in separate pieces', () => {
+  const a = 'Call my old friend today. Call my old friend tomorrow. Visit my old friend again.';
+  const b = a.replaceAll('old friend', 'new colleague');
+  for (const v of ['new\tcolleague', 'new  colleague', 'new' + chr(0xA0) + 'colleague', ' new colleague', 'new colleague ']) {
+    const revised = b.replace('new colleague', v);
+    for (const [x, y] of [[a, revised], [revised, a]]) {
+      const M = E.compare(x, y);
+      assert.deepEqual(M.order.map(id => E.twins(M, M.hunks[id])), [[], [2], [1]], JSON.stringify(v));
+    }
+  }
+  // The changed quotes straddle different words. A preview of the changed tokens alone would read “old” → [new].
+  const quoted = E.compare('We saw “old friend” today. We met “old colleague” earlier.', 'We saw [new friend] today. We met [new colleague] earlier.');
+  assert.deepEqual(quoted.order.map(id => E.twins(quoted, quoted.hunks[id])), [[], []]);
+  const plain = 'I mean ~~go~~ now. I mean go now. I mean go later.', struck = E.compare(plain, plain.replaceAll('go', 'run'));
+  assert.deepEqual(struck.order.map(id => E.twins(struck, struck.hunks[id])), [[], [2], [1]]);
+  const names = E.compare('I saw Smith today. She said “Smith” again.', 'I saw Jones today. She said “Jones” again.');
+  assert.deepEqual(E.twins(names, names.hunks[0]), [1], 'unchanged space outside a name is just context');
+});
+
+test('an offer names a hidden no-break space inside a word', () => {
+  const a = 'We leave today. They arrive today. You come today.', M = E.compare(a, a.replaceAll('today', 'to' + chr(0xFEFF) + 'day'));
+  assert.deepEqual(E.twins(M, M.hunks[0]), [1, 2]);
+  assert.equal(E.twinLabel(M, M.hunks[0]), '“today” → “to[BOM]day”');
+});
+
+test('an offer shows the part of a long link that changed and only the part of a date being decided', () => {
+  const address = 'https://example.org/billing/annual-accounts/spending/quarterly-statements/report-2020.pdf';
+  const a = 'See ' + address + ' today. Visit ' + address + ' for details.';
+  const M = E.compare(a, a.replaceAll('2020', '2024'));
+  assert.deepEqual(E.twins(M, M.hunks[0]), [1]);
+  assert.match(E.twinLabel(M, M.hunks[0]), /report-2020\.pdf.*→.*report-2024\.pdf/);
+  const due = 'Due 10/11/2020. Pay by 10/11/2020.', dates = E.compare(due, due.replaceAll('10/11/2020', '12/11/2021'));
+  assert.equal(E.twinLabel(dates, dates.hunks[0]), '“10” → “12”');
+  assert.equal(E.twinLabel(dates, dates.hunks[1]), '“2020” → “2021”');
+});
+
+test('decisions: inspect other matches in reading order without deciding them, even below the offer minimum', () => {
+  const d = rename(4), [a, b, c, last] = d.st.M.hunks;
+  const before = stateOf(d);
+  assert.deepEqual(d.pendingTwins(a), [b.id, c.id, last.id]);
+  assert.equal(d.nextTwin(b), c.id);
+  assert.equal(d.nextTwin(last), a.id);
+  assert.equal(stateOf(d), before);
+  assert.equal(d.toasts.length, 0);
+  d.decide([b.id], 'rej'); d.decide([last.id], 'acc');
+  assert.deepEqual(d.pendingTwins(a), [c.id]);
+  assert.equal(d.nextTwin(c), a.id);
+  d.decide([c.id], 'rej');
+  assert.equal(d.nextTwin(a), undefined);
+  assert.ok(!offer(d));
+  d.undo(); assert.equal(d.nextTwin(a), c.id);
+  d.S.hidden = { name: true }; d.computeVis();
+  assert.equal(d.nextTwin(a), undefined);
+  d.S.hidden = {}; d.computeVis();
+  d.S.twinMin = '0'; d.onSetting('twinMin');
+  assert.deepEqual(d.pendingTwins(a), []);
+  d.S.twinMin = '10'; d.onSetting('twinMin');
+  assert.equal(d.nextTwin(a), c.id);
+});
+
+test('decisions: the minimum counts the replacement just decided and the ones still open', () => {
+  for (const min of [0, 2, 3, 5, 10]) {
+    for (const n of min ? [min - 1, min] : [12]) {
+      const d = rename(n);
+      if (min !== 3) { d.S.twinMin = String(min); d.onSetting('twinMin'); }
+      d.decide([d.st.vis[0]], 'acc');
+      assert.equal(!!offer(d), n === min, n + ' with minimum ' + min);
+      assert.equal(d.st.dec.size, 1);
+      if (n === 2 && min === 2) {
+        assert.match(offer(d).m, /1 still undecided/);
+        offer(d).run(); assert.equal(d.st.dec.size, 2); assert.ok(!offer(d));
+        d.pressUndo(); assert.equal(d.st.dec.size, 1);
+      }
+    }
+  }
+  const d = rename(3);
+  d.decide([0], 'acc'); assert.ok(offer(d));
+  d.decide([1], 'rej'); assert.ok(!offer(d));
+});
+
+test('decisions: one Undo reverses just the extra decisions, keeping the first and any earlier exceptions', () => {
+  for (const val of ['acc', 'rej']) {
+    const d = rename(31), other = val === 'acc' ? 'rej' : 'acc';
+    d.decide([0], other);
+    const stale = offer(d);
+    d.decide([1], val);
+    const before = stateOf(d), t = offer(d);
+    assert.equal(t.m, '“Smith” → “Jones” · 29 still undecided');
+    assert.equal(t.action, val === 'acc' ? 'Accept all 29' : 'Reject all 29');
+    stale.run(); assert.equal(stateOf(d), before);
+    t.run();
+    assert.ok(!offer(d)); assert.equal(d.st.undo.length, 3);
+    assert.equal(d.st.dec.get(0), other);
+    assert.ok(d.st.vis.slice(1).every(id => d.st.dec.get(id) === val));
+    assert.equal(finalOf(d), val === 'acc' ? d.tb.value.replace('Jones', 'Smith') : d.ta.value.replace('Smith', 'Jones'));
+    const after = stateOf(d);
+    d.pressUndo(); assert.equal(stateOf(d), before); assert.ok(!offer(d));
+    d.redo(); assert.equal(stateOf(d), after); assert.ok(!offer(d));
+    d.undo(); d.undo(); assert.deepEqual([...d.st.dec], [[0, other]]);
+  }
+});
+
+test('decisions: an identical-change offer expires with its decision, comparison, filters or setting', () => {
+  for (const change of [
+    d => d.decide([0], null), d => d.clearDecisions(), d => d.undo(), d => d.bulk('rej'), d => d.swapTexts(),
+    d => { d.S.hidden = { name: true }; d.computeVis(); },
+    d => { d.S.twinMin = '0'; d.onSetting('twinMin'); },
+    d => { d.set(d.ta.value, d.tb.value.replace('Jones', 'Brown')); d.ensureModel(); },
+  ]) {
+    const d = rename(4);
+    d.decide([0], 'acc');
+    const t = offer(d);
+    change(d);
+    assert.ok(!offer(d), String(change));
+    const before = stateOf(d); t.run(); assert.equal(stateOf(d), before, String(change));
+  }
+  const d = rename(4);
+  d.bulk('acc'); d.undo(); d.redo();
+  assert.ok(!d.toasts.some(m => m.includes('still undecided')));
+});
+
+test('decisions: typing over one member keeps the other decisions and their group Undo in place', () => {
+  const d = rename(4), a = d.ta.value, b = d.tb.value;
+  d.decide([0], 'rej'); offer(d).run();
+  const edited = b.replace('Jones on day 2', 'Brown on day 2');
+  d.set(a, edited); d.ensureModel();
+  const final = a.replace('Smith on day 2', 'Brown on day 2');
+  assert.equal(finalOf(d), final);
+  assert.match(d.toasts.at(-1), /1 decision no longer applies/);
+  assert.ok(!d.onScreen.some(t => t.undo));
+  d.undo(); assert.equal(finalOf(d), edited.replace('Jones', 'Smith'));
+  d.redo(); assert.equal(finalOf(d), final);
+  assert.ok(!offer(d));
+});
+
+test('decisions: keyboard review skips the matches just decided and follows Undo unless the reader moved on', () => {
+  for (const more of [false, true]) {
+    const d = rename(3);
+    if (more) {
+      d.set(d.ta.value + ' We pay 10 now.', d.tb.value + ' We pay 12 now.');
+      d.ensureModel(); d.computeVis();
+    }
+    d.st.screen = 'results'; d.st.cur = 0;
+    d.act('rej', true); assert.equal(d.st.cur, 1);
+    offer(d).run();
+    assert.equal(d.st.cur, more ? 3 : -1);
+    d.pressUndo(); assert.equal(d.st.cur, 1);
+    d.redo(); assert.equal(d.st.cur, more ? 3 : -1);
+    d.st.cur = 0; d.undo(); assert.equal(d.st.cur, 0);
+  }
+});
+
+test('decisions: taking an offer or redoing it in Final leaves the next open change selected for review', () => {
+  const d = rename(3);
+  d.set(d.ta.value + ' We pay 10 now.', d.tb.value + ' We pay 12 now.');
+  d.ensureModel(); d.computeVis();
+  d.st.screen = 'results'; d.st.cur = 0;
+  d.act('rej', true); assert.equal(d.st.cur, 1);
+  d.S.view = 'final'; offer(d).run();
+  assert.equal(d.st.cur, 3);
+  d.undo(); assert.equal(d.st.cur, 1);
+  d.redo(); assert.equal(d.st.cur, 3);
+  d.S.view = 'inline'; d.act('acc', true);
+  assert.equal(finalOf(d), d.ta.value.replace('10', '12'));
+  assert.equal(d.st.dec.size, 4);
+});
+
 // Two changes. The filters can hide the first (who pays) and leave just the amount.
 function payment() {
   const d = decisions();

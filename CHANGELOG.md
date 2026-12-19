@@ -2,6 +2,14 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.2.0
+
+**Decide identical changes together.** If “Smith” became “Jones” in 30 places, click one to see how many more are still undecided. Choose **Next** to read another in context. Accept or reject one and Diffy offers to do the same for the other 29. It leaves earlier decisions alone. One Undo takes back the group and keeps your first choice.
+
+By default, the offer appears for three or more matches, counting the one you just decided. You can change the minimum or turn it off in Settings.
+
+The wording, capitals, spacing within a phrase and flags must match. For example, changing $10 to $12 stays separate from changing 10 days to 12 days. Additions, removals and moves stay separate too.
+
 ## 1.1.8
 
 - **“Meaning only” shows who pays.** Change “The buyer pays $10” to “The seller pays $12” and Diffy flags both the change of payer and the amount. You can accept or reject each separately. It also flags a switch like “The customer pays the supplier” becoming “The provider pays the client”.

@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.1.8: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.2.0: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sW8Nug4yTOQeOZpbxCSKCtRBRH5U3XQX1Ul3qGK/SpA='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cdbrxm4zEw5wwmtN979dhAmcswC9/1boBFMWck2qnsc='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -398,12 +398,12 @@ td.dl.up{color:var(--ins)}td.dl.dn{color:var(--del)}
 .note{color:var(--tx-4);font-size:12px;margin-top:12px;line-height:1.5}
 
 /* ---------- popovers & modals ---------- */
-.hcard{position:fixed;z-index:50;width:340px;max-width:calc(100vw - 16px);padding:12px 14px 12px;border-radius:14px;background:var(--card);box-shadow:var(--shadow-lg),0 0 0 .5px var(--line-2);font-size:13px}
+.hcard{position:fixed;z-index:50;width:340px;max-width:calc(100vw - 16px);overflow:auto;overscroll-behavior:contain;padding:12px 14px 12px;border-radius:14px;background:var(--card);box-shadow:var(--shadow-lg),0 0 0 .5px var(--line-2);font-size:13px}
 .hc-head{display:flex;align-items:center;gap:8px}
 .hc-cat{font-weight:600}
 .hc-sub{color:var(--tx-3)}
 .hc-idx{margin-left:auto;color:var(--tx-4);font-size:12px;font-variant-numeric:tabular-nums}
-.hc-flag{margin-top:8px;padding:8px 10px;border-radius:9px;background:var(--flag-bg);color:var(--tx);font-size:12.5px;overflow-wrap:anywhere}
+.hc-flag{margin-top:8px;padding:8px 10px;border-radius:9px;background:var(--flag-bg);color:var(--tx);font-size:12.5px;overflow-wrap:anywhere;max-height:25vh;overflow:auto}
 .hc-flag b{color:var(--flag);font-weight:600;margin-right:5px}
 .hc-diff{margin-top:9px;font:14.5px/1.5 var(--doc-font);color:var(--tx-2);max-height:150px;overflow:auto;overflow-wrap:anywhere}
 .hc-diff del{color:var(--del);background:var(--del-q)}
@@ -416,6 +416,11 @@ td.dl.up{color:var(--ins)}td.dl.dn{color:var(--del)}
 .nokeys .hc-act kbd{display:none}
 .hc-act .btn.acc.on{background:var(--ins-q);border-color:var(--ins-line);color:var(--ins)}
 .hc-act .btn.rej.on{background:var(--del-q);border-color:var(--del-line);color:var(--del)}
+.repeats{display:flex;align-items:center;gap:7px;width:100%;margin-top:8px;padding:5px 9px;border:0;border-radius:7px;background:var(--bg-3);color:var(--tx-2);font-size:12.5px;font-weight:500;cursor:pointer}
+.repeats:hover{background:var(--line);color:var(--tx)}
+.repeats .ic{width:15px;height:15px}
+.repeats span{margin-left:auto;display:flex;align-items:center;gap:3px;font-weight:600}
+.repeats span .ic{transform:rotate(-90deg)}
 .scrim{position:fixed;inset:0;z-index:70;background:var(--scrim);display:grid;place-items:center;padding:20px;animation:fade .15s}
 @keyframes fade{from{opacity:0}}
 .modal{width:min(620px,100%);max-height:calc(100vh - 40px);overflow:auto;background:var(--bg);border-radius:18px;box-shadow:var(--shadow-lg),0 0 0 1px var(--line-2);padding:22px 24px 20px}
@@ -461,6 +466,9 @@ input[type=range]{accent-color:var(--accent);width:150px}
 .toast button{flex:none;border:0;border-radius:7px;padding:5px 10px;background:rgba(255,255,255,.18);color:inherit;font-weight:600;font-size:12.5px;cursor:pointer}
 .toast button:hover{background:rgba(255,255,255,.28)}
 .toast .tx{min-width:0;overflow-wrap:anywhere}
+.toast[data-key="twins"],.toast[data-key="undo"]:has(button){box-shadow:var(--shadow-lg),0 0 0 1px var(--tx-3)}
+.toast[data-key="twins"] button{background:var(--bg);color:var(--tx);outline-color:var(--bg)}
+.toast[data-key="twins"] button:hover{background:var(--bg-3)}
 @keyframes toastIn{from{opacity:0;transform:translateY(12px)}}
 /* shown while files are dragged over the window: one half for each draft, so it is plain that a file can go to either */
 .dropzone{position:fixed;inset:12px;z-index:95;display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center;font:500 18px/1.5 var(--serif);color:var(--tx-3);pointer-events:none}
@@ -494,6 +502,10 @@ input[type=range]{accent-color:var(--accent);width:150px}
   .panel-lbl{display:inline;font-size:13px;font-weight:500}
   /* messages stay clear of the buttons at the foot of the open review sheet */
   body:has(.results.panel-open) .toasts{bottom:76px}
+  /* The group offer sits above the footer. End the list just above it so it never covers a choice. */
+  .results.panel-open #pChanges{container-type:size}
+  body:has(.toast[data-key="twins"]) .results.panel-open #pChanges{margin-bottom:calc(var(--notes-h,54px) + 32px)}
+  @container (max-height:300px){.filters:not(.open){position:static}}
 }
 @media (max-width:820px){
   .compose{padding:16px 16px 0;display:block}
@@ -523,6 +535,7 @@ input[type=range]{accent-color:var(--accent);width:150px}
   .icon-btn,.in-tools .icon-btn{width:40px;height:40px}
   .ci-act button{width:40px;height:40px}
   .chip,.presets .seg button,.seg button{min-height:34px}
+  .toast button,.repeats{min-height:36px}
   .minimap .tk{height:6px}
 }
 @media (max-width:560px){
@@ -3097,6 +3110,47 @@ function compare(textA, textB, opt) {
 }
 const RE_CRITIC = /\{(?:\+\+|--|~~|>>|==)|(?:\+\+|--|~~|<<|==)\}/;
 
+/* ---------- identical replacements ---------- */
+// A space change points at the unchanged word after it. And in a change of word order, the same “not” → “not”
+// could have moved between entirely different clauses. Neither is a replacement.
+function replacement(M, h) {
+  if (h.kind === 'space' || h.kind === 'move' || h.cat === 'order' || h.numbering) return false;
+  // Only a single stretch on each side. Paired quotes can tie together edits around different words.
+  // Leave a change on its own if choosing it also changes the space before or after the stretch.
+  const phrase = (D, ids) => ids.some(i => isWord(D.toks[i])) && ids.every((i, n) => i === ids[0] + n);
+  if (!phrase(M.A, h.a) || !phrase(M.B, h.b)) return false;
+  const next = M.entries[M.B.ent[h.b[h.b.length - 1]] + 1];
+  return M.A.toks[h.a[0]].pre === M.B.toks[h.b[0]].pre && (!next || next.ph !== h.id);
+}
+// Build this only when inspecting or deciding a replacement, never while typing or comparing. Keep just the repeated groups
+// of ids, shared by their members, for as long as the comparison lives. Decisions are checked separately each time.
+const twinGroups = new WeakMap();
+function twins(M, h, decided) {
+  if (!replacement(M, h)) return [];
+  let groups = twinGroups.get(M);
+  if (!groups) {
+    groups = new Map();
+    // Match the exact spelling and internal spaces, including breaks. The key also distinguishes struck words.
+    const side = (D, ids) => ids.map((i, n) => {
+      const t = D.toks[i];
+      return [t.kind, t.k, own(t), n ? t.pre : ''];
+    });
+    const byText = new Map();
+    for (const id of M.order) {
+      const x = M.hunks[id];
+      if (!replacement(M, x)) continue;
+      // The flags include what they describe: $10 → $12 and 10 days → 12 days both change “10” to “12”.
+      const key = JSON.stringify([x.cat, x.finfo, side(M.A, x.a), side(M.B, x.b)]);
+      const ids = byText.get(key);
+      if (ids) ids.push(id); else byText.set(key, [id]);
+    }
+    for (const ids of byText.values()) if (ids.length > 1) for (const id of ids) groups.set(id, ids);
+    twinGroups.set(M, groups);
+  }
+  const ids = groups.get(h.id);
+  return ids ? ids.filter(id => id !== h.id && (!decided || !decided.has(id))) : [];
+}
+
 /* ---------- merge (accept / reject) ---------- */
 // One reading of the comparison, written token by token: isNew says which side of each change it takes. The whitespace
 // before a token comes from the draft in which it followed the token just written. Where tokens that were never
@@ -3489,7 +3543,7 @@ function renderSplit(M, o) {
   return '<div class="split">' + out.join('') + '</div>';
 }
 
-function textOf(D, list, max) {
+function textOf(D, list, max, raw = false) {
   let s = '', brk = false; // a paragraph mark is only written between two pieces of text, never first or last
   for (const t of list) {
     const tk = D.toks[t];
@@ -3499,7 +3553,34 @@ function textOf(D, list, max) {
     s += tk.t;
     if (max && s.length > max) return s.slice(0, max) + '…';
   }
-  return s.replace(/\s+/g, ' ').trim();
+  return raw ? s : s.replace(/\s+/g, ' ').trim();
+}
+// A short, plain-text preview for the offer. Spell out hidden marks and keep the arrow between the two drafts
+// even for right-to-left words. Only the preview is shortened.
+function twinLabel(M, h) {
+  let x = textOf(M.A, h.a, 0, true), y = textOf(M.B, h.b, 0, true);
+  // Show the unit with a figure, but never include a second edit (such as the year in a changed date).
+  if (h.flags.includes('number') && h.a.length === 1 && h.b.length === 1) {
+    const p = numPhrases(M.A, h.a)[0], q = numPhrases(M.B, h.b)[0];
+    if (p && q && p.text.replace(x, () => y) === q.text) { x = p.text; y = q.text; }
+  }
+  // If only the end of a long address differs, start near the difference, on a character boundary.
+  let start = 0;
+  if (Math.max(x.length, y.length) > 36) {
+    while (start < x.length && x[start] === y[start]) start++;
+    start = start > 28 ? start - 16 : 0;
+    if (start && /[\uDC00-\uDFFF]/.test(x[start])) start--;
+  }
+  const mark = c => '[' + (CTL_ABBR[c] || cpCode(c)) + ']';
+  const side = text => {
+    // Mark a zero-width no-break space before trimming or collapsing whitespace would erase it.
+    const part = (start ? '…' : '') + text.slice(start, start + 72);
+    const s = part.replace(RE_BIDI_G, mark).replace(RE_HIDDEN_G, (c, emoji) => emoji ? c : mark(c)).replace(/\s+/g, ' ').trim();
+    const chars = Array.from(s), short = chars.length > 36 ? chars.slice(0, 35).join('') + '…' : s;
+    return qt(/[^\x00-\x7f]/.test(short) ? '\u2068' + short + '\u2069' : short);
+  };
+  const a = side(x), b = side(y);
+  return a === b ? 'This replacement' : a + ' → ' + b;
 }
 // a few words of unchanged context before a hunk (from the revised side), with "…" in front when its paragraph goes
 // on further back
@@ -3539,7 +3620,7 @@ function spanOf(M, h) {
 return {
   K: { W: K_W, N: K_N, P: K_P, PB: K_PB, EOF: K_EOF, M: K_M }, CATS, TIERS, FLAG_ORDER,
   compare, merge, critic, docStats, countWords, countDoc, charDiff, esc, vis, textOf, contextBefore, spanOf, editOf, tokenMap,
-  renderUnified, renderSplit,
+  renderUnified, renderSplit, twins, twinLabel,
   _t: { parseDoc }, // (for the tests)
 };
 })();
@@ -3552,7 +3633,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.1.8', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.2.0', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3564,6 +3645,7 @@ const pressed = (buttons, on) => { for (const b of buttons) { const v = on(b); b
 
 /* ---------- icons ---------- */
 const ICONS = {
+  repeat: '<path d="M3 11V9a3 3 0 0 1 3-3h14m-3-3 3 3-3 3M21 13v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
   moon: '<path d="M20 14.6A8 8 0 1 1 9.4 4a6.4 6.4 0 0 0 10.6 10.6z"/>',
@@ -3588,10 +3670,10 @@ const hydrate = (root = document) => { for (const el of $$('i[data-icon]', root)
 
 /* ---------- settings (the only thing ever persisted) ---------- */
 const LS = 'diffy.settings.v1';
-const DEF = { theme: 'system', oled: true, font: 'serif', size: 18, width: 'normal', view: 'inline', paraMode: 'auto', markdown: true, moves: true, markup: true, keys: true, warnClose: true, panel: true, filtersOpen: false, hidden: { space: true, typo: true } };
+const DEF = { theme: 'system', oled: true, font: 'serif', size: 18, width: 'normal', view: 'inline', paraMode: 'auto', markdown: true, moves: true, markup: true, keys: true, twinMin: '3', warnClose: true, panel: true, filtersOpen: false, hidden: { space: true, typo: true } };
 // "Final" and "keep the original for undecided changes" are per session: remembering them once made a new session
 // open straight onto the unchanged original, ready to copy
-const ENUMS = { theme: ['system', 'light', 'dark'], font: ['serif', 'sans', 'mono'], width: ['narrow', 'normal', 'wide'], view: ['inline', 'split'], paraMode: ['auto', 'blank', 'line'] };
+const ENUMS = { theme: ['system', 'light', 'dark'], font: ['serif', 'sans', 'mono'], width: ['narrow', 'normal', 'wide'], view: ['inline', 'split'], paraMode: ['auto', 'blank', 'line'], twinMin: ['0', '2', '3', '5', '10'] };
 const RANGES = { size: [14, 24] };
 function loadSettings() {
   let s = {};
@@ -3655,7 +3737,9 @@ function applyKeys() {
 /* ---------- toasts: stacked, so one can't wipe out another; errors stay longer and are announced right away ---------- */
 // a message goes when a new one of its kind comes, or when it is no longer true
 function dropToast(key, withButton = false) {
-  for (const t of $$('.toast', $('#toasts'))) if ((t.dataset.key === key || t.dataset.until === key) && (!withButton || t.querySelector('button'))) t.remove();
+  for (const t of $$('.toast', $('#toasts'))) if ((t.dataset.key === key || t.dataset.until === key) && (!withButton || t.querySelector('button'))) {
+    clearTimeout(t._t); t.remove();
+  }
 }
 function toast(msg, o = {}) {
   const box = $('#toasts'), el = document.createElement('div');
@@ -3669,15 +3753,19 @@ function toast(msg, o = {}) {
   const dismiss = () => { clearTimeout(el._t); el.remove(); };
   if (o.action) {
     const b = document.createElement('button'); b.textContent = o.action;
-    b.addEventListener('click', () => { dismiss(); o.run(); });
+    b.addEventListener('click', () => { if (el.isConnected) { dismiss(); o.run(); } });
     el.appendChild(b);
   }
   box.appendChild(el);
   while (box.children.length > 3) box.firstChild.remove();
+  // The group offer can otherwise land on top of Accept and Reject, especially on a phone.
+  if (key === 'twins' && !card.hidden) placeCard(st.card.anchor, st.card.evt);
   const life = o.error ? 9000 : o.action ? 7000 : 2800;
   el._t = setTimeout(dismiss, life);
-  el.addEventListener('mouseenter', () => clearTimeout(el._t));
-  el.addEventListener('mouseleave', () => { el._t = setTimeout(dismiss, 2500); });
+  const pause = () => clearTimeout(el._t);
+  const resume = () => { if (!el.matches(':hover,:focus-within')) el._t = setTimeout(dismiss, 2500); };
+  el.addEventListener('mouseenter', pause); el.addEventListener('mouseleave', resume);
+  el.addEventListener('focusin', pause); el.addEventListener('focusout', resume);
   return el;
 }
 // A message can undo only the step it describes, and only while that step is still the last one.
@@ -3958,6 +4046,7 @@ function showResults(push = true) {
   sc.focus({ preventScroll: true });
 }
 function showCompose() {
+  dropToast('twins');
   hideCard(true); closeMenu(); closePriv(); setSheet(false, true);
   st.screen = 'compose';
   $('#results').hidden = true; $('#compose').hidden = false;
@@ -3971,6 +4060,7 @@ function leaveResults() { if (history.state && history.state.diffy === 'results'
 const visible = h => h.flags.length ? h.flags.some(f => !S.hidden[f]) : !S.hidden[h.cat];
 function computeVis() {
   const M = st.M;
+  dropToast('twins');
   dropToast('filters'); // Only claims about the set just shown expire. Undo buttons and confirmations still apply.
   st.vis = M.order.filter(id => visible(M.hunks[id]));
   st.visSet = new Set(st.vis);
@@ -4068,6 +4158,10 @@ function refreshHunk(id) {
     if (el.classList.contains('mvtag')) continue;
     el.classList.toggle('off', !on); el.classList.toggle('acc', d === 'acc'); el.classList.toggle('rej', d === 'rej'); el.classList.toggle('cur', id === st.cur);
   }
+  refreshItem(id);
+  const tk = mm.querySelector('.tk[data-h="' + id + '"]'); if (tk) tk.classList.toggle('dec', !!d);
+}
+function refreshItem(id) {
   const ci = clist.querySelector('.ci[data-h="' + id + '"]');
   if (ci) {
     const f = document.activeElement, act = ci.contains(f) && f.dataset ? f.dataset.act : null;
@@ -4077,7 +4171,6 @@ function refreshHunk(id) {
     if (f === ci) fresh.focus({ preventScroll: true }); // the card itself had the keyboard focus
     else if (act) { const b = clist.querySelector('.ci[data-h="' + id + '"] [data-act="' + act + '"]'); if (b) b.focus({ preventScroll: true }); }
   }
-  const tk = mm.querySelector('.tk[data-h="' + id + '"]'); if (tk) tk.classList.toggle('dec', !!d);
 }
 
 /* ---------- panel: summary, filters, list ---------- */
@@ -4153,7 +4246,7 @@ function renderFilters() {
   $('#filters').classList.toggle('open', !!S.filtersOpen);
 }
 // a card scrolled into view must clear the filter bar that sticks to the top of the list
-const listPad = () => { $('#pChanges').style.scrollPaddingTop = (S.filtersOpen ? 0 : $('#filters').offsetHeight) + 'px'; };
+const listPad = () => { const bar = $('#filters'); $('#pChanges').style.scrollPaddingTop = (getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0) + 'px'; };
 function applyFilters() {
   computeVis();
   // a selected change that the filters now hide hands the selection on to the nearest one still shown, after it if
@@ -4207,6 +4300,16 @@ const headOf = h => h.flags.length ? CATS[h.flags[0]].label + (h.flags.length > 
 const kindOf = h => h.flags.length ? h.sub : CATS[h.cat].label !== h.sub ? CATS[h.cat].label : '';
 // with a single flag the heading already names it: only its detail is shown
 const flagHtml = (h, cls) => h.finfo.map(f => '<div class="' + cls + '">' + (h.finfo.length > 1 ? '<b>' + esc(CATS[f[0]].label) + ':</b> ' : '') + '<span>' + vis(f[1]) + '</span></div>').join('');
+// Let readers inspect even a single other occurrence. The minimum is for offering a group decision.
+function pendingTwins(h) {
+  return +S.twinMin && visible(h) ? E.twins(st.M, h, st.dec) : [];
+}
+function repeatHtml(h) {
+  const n = pendingTwins(h).length;
+  if (!n) return '';
+  return '<button class="repeats" data-act="nextTwin" title="Go to the next identical change you haven’t decided">' +
+    icon('repeat') + n.toLocaleString() + ' more like this<span>Next' + icon('down') + '</span></button>';
+}
 function itemHtml(h, n) {
   const d = st.dec.get(h.id), state = d === 'acc' ? 'accepted' : d === 'rej' ? 'rejected' : '', kind = kindOf(h);
   return '<div class="ci' + (d ? ' dec' : '') + (h.id === st.cur ? ' cur' : '') + '" data-h="' + h.id + '" role="group" tabindex="0" aria-label="Change ' + n + ': ' + esc(headOf(h)) + (kind ? ', ' + esc(kind) : '') + (state ? ', ' + state : '') + '"><div class="ci-top"><span class="tdot t-' + h.tier + '"></span><span class="ci-cat">' + esc(headOf(h)) + '</span>' + (kind ? '<span class="ci-kind">' + esc(kind) + '</span>' : '') +
@@ -4214,7 +4317,7 @@ function itemHtml(h, n) {
     '<span class="ci-act">' + (h.kind === 'move' ? '<button class="goto" data-act="goto" aria-label="Go to the other end of move ' + n + '" title="Go to the other end of this move' + keyHint('G') + '">' + icon('swap') + '</button>' : '') + '<button class="acc' + (d === 'acc' ? ' on' : '') + '" data-act="acc" aria-pressed="' + (d === 'acc') + '" aria-label="Accept change ' + n + '" title="' + (d === 'acc' ? 'Accepted: click to undecide' : 'Accept: use the revised wording' + keyHint('A')) + '">' + icon('check') + '</button>' +
     '<button class="rej' + (d === 'rej' ? ' on' : '') + '" data-act="rej" aria-pressed="' + (d === 'rej') + '" aria-label="Reject change ' + n + '" title="' + (d === 'rej' ? 'Rejected: click to undecide' : 'Reject: keep the original wording' + keyHint('R')) + '">' + icon('x') + '</button></span></div>' +
     flagHtml(h, 'ci-flag') +
-    '<div class="ci-txt" dir="auto">' + snippet(h, 180) + '</div></div>';
+    '<div class="ci-txt" dir="auto">' + snippet(h, 180) + '</div>' + (h.id === st.cur ? repeatHtml(h) : '') + '</div>';
 }
 function renderList() {
   const M = st.M;
@@ -4280,20 +4383,47 @@ function updateNav() {
   $('#navPos').textContent = n ? (i >= 0 ? (i + 1) + ' / ' + n : pl(n, 'change')) : 'No changes';
 }
 const smooth = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
-function firstEl(id) { return docEl.querySelector('.h0[data-h="' + id + '"]') || docEl.querySelector('[data-h="' + id + '"]'); }
+function firstEl(id, revised) {
+  const mark = '.h0[data-h="' + id + '"]';
+  return (revised && docEl.querySelector('.cell.b ' + mark)) || docEl.querySelector(mark) || docEl.querySelector('[data-h="' + id + '"]');
+}
 function select(id, o = {}) {
   const prev = st.cur; st.cur = id;
   if (prev !== id) refreshHunk(prev);
   refreshHunk(id); updateNav();
   if (id < 0 || S.view === 'final') return;
-  const el = firstEl(id);
-  if (el && o.scroll !== false) el.scrollIntoView({ block: 'center', behavior: smooth() ? 'smooth' : 'auto' });
+  const el = firstEl(id, o.revised);
+  if (el && o.scroll !== false) el.scrollIntoView({ block: 'center', behavior: !o.instant && smooth() ? 'smooth' : 'auto' });
   if (el && o.flash !== false) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   const ci = clist.querySelector('.ci[data-h="' + id + '"]');
   if (ci && o.list !== false) { listPad(); ci.scrollIntoView({ block: 'nearest' }); }
   // with the review panel in view, its highlighted card already shows the details: no floating card over the text
   if (o.card && el && !panelVisible()) { clearTimeout(st.card.tShow); st.card.tShow = setTimeout(() => showCard(id, el, true), o.scroll === false ? 0 : 320); }
   else if (o.card) hideCard(true);
+  return el;
+}
+function nextTwin(h) {
+  const ids = pendingTwins(h);
+  return ids.find(id => st.M.hunks[id].ord > h.ord) ?? ids[0];
+}
+function jumpTwin(id, fromCard) {
+  const next = nextTwin(st.M.hunks[id]);
+  if (next == null) return;
+  const focused = document.activeElement.matches('.repeats');
+  const revised = fromCard && st.card.anchor.closest('.cell.b');
+  hideCard(true);
+  if (S.view === 'final') setView(st.lastDoc);
+  // Keep the reader on the surface they clicked. Beyond the first page of list items, show the change in
+  // the document instead of expanding what could be thousands of cards.
+  const popup = fromCard || !clist.querySelector('.ci[data-h="' + next + '"]');
+  if (popup && narrow() && sheetOpen()) setSheet(false, true);
+  const el = select(next, { instant: popup, revised });
+  if (popup && el) showCard(next, el, true);
+  // The old Next button went with the old card. Keep Enter working at the new one.
+  if (focused) {
+    const again = popup ? $('.repeats', card) : $('.ci.cur .repeats', clist);
+    if (again) again.focus({ preventScroll: true });
+  }
 }
 function go(delta) {
   const v = st.vis; if (S.view === 'final') return;
@@ -4319,6 +4449,11 @@ function reviewDone() {
   toast('Every shown change is reviewed.', { action: 'Open the final text', key: 'done', until: 'filters', run: () => setView('final') });
   hideCard(true);
 }
+function nextOpen(id) {
+  const v = st.vis, i = v.indexOf(id);
+  for (let k = 1; k <= v.length; k++) { const nid = v[(i + k) % v.length]; if (!st.dec.has(nid)) return nid; }
+  return -1;
+}
 function act(val, advance) {
   if (S.view === 'final') { toast('Switch to Inline or Side by side to review changes one at a time.'); return; }
   let id = st.cur;
@@ -4331,14 +4466,13 @@ function act(val, advance) {
   }
   decide([id], val);
   if (advance && val) {
-    const v = st.vis, i = v.indexOf(id);
-    for (let k = 1; k <= v.length; k++) { const nid = v[(i + k) % v.length]; if (!st.dec.has(nid)) { select(nid, { card: true }); return; } }
-    reviewDone();
+    const next = nextOpen(id);
+    if (next < 0) reviewDone(); else select(next, { card: true });
   }
 }
 function bulk(val) {
   if (!st.vis.length) { toast('No changes are shown.', { key: 'undo', until: 'filters' }); return; }
-  const step = decide(st.vis, val);
+  const step = decide(st.vis, val, false);
   const msg = step ? (val === 'acc' ? 'Accepted ' : 'Rejected ') + pl(step.ids.length, 'shown change') + '.'
     : 'All shown changes are already ' + (val === 'acc' ? 'accepted.' : 'rejected.');
   // the changes the filters hide are left as they were: say so, since the Final text applies the undecided ones
@@ -4350,7 +4484,8 @@ function clearDecisions() {
   const step = decide([...st.dec.keys()], null);
   undoToast(step ? 'Cleared ' + pl(step.ids.length, 'decision') + '.' : 'There are no decisions to clear.', step);
 }
-function decide(ids, val) {
+// Only an individual choice can start an offer. A group is still a group when just one decision changes.
+function decide(ids, val, single = ids.length === 1) {
   ids = ids.filter(id => (st.dec.get(id) || null) !== val);
   if (!ids.length) return;
   const before = ids.map(id => st.dec.get(id) || null);
@@ -4359,7 +4494,38 @@ function decide(ids, val) {
   st.undo.push(step); st.redo.length = 0;
   dropToast('text'); dropToast('undo'); // The previous step can no longer be undone from its message.
   afterDecide(ids);
+  if (single && val && +S.twinMin) offerTwins(step);
   return step;
+}
+function offerTwins(step) {
+  const M = st.M, h = M.hunks[step.ids[0]], min = +S.twinMin;
+  if (M.order.length < min) return;
+  const ids = pendingTwins(h), n = ids.length;
+  if (n + 1 < min) return;
+  const accept = step.after === 'acc';
+  // After advancing to a match the card counts the others, while the offer still includes this one.
+  const msg = E.twinLabel(M, h) + ' · ' + n.toLocaleString() + ' still undecided';
+  // The offer expires along with the first decision's place at the top of the undo history. A filter change
+  // also retires it, so it can never decide changes the reader has since hidden.
+  const action = (accept ? 'Accept' : 'Reject') + (n === 1 ? ' it too' : n === 2 ? ' both' : ' all ' + n.toLocaleString());
+  toast(msg, { key: 'twins', until: 'undo', action, run: () => {
+    if (st.M !== M || st.undo[st.undo.length - 1] !== step || !visible(h) || +S.twinMin !== min) return;
+    const group = decide(ids, step.after, false);
+    // A or R may already have selected one of these matches. Continue at the next undecided change.
+    if (ids.includes(st.cur)) {
+      group.nav = [st.cur, nextOpen(st.cur)];
+      followGroup(group);
+    }
+    undoToast((accept ? 'Accepted ' : 'Rejected ') + pl(n, 'more change') + '.', group);
+  } });
+}
+// Follow that jump through Undo and Redo only if the reader hasn't moved on or hidden the destination.
+function followGroup(step, back = false) {
+  if (!step.nav || st.screen !== 'results') return;
+  const [from, to] = step.nav, dest = back ? from : to;
+  if (st.cur !== (back ? to : from) || (dest >= 0 && !st.visSet.has(dest))) return;
+  if (dest < 0) hideCard(true);
+  select(dest, { card: true });
 }
 function afterDecide(ids) {
   // Inline, the edits in moved text are drawn at the place its move keeps, so deciding a move draws the text again
@@ -4373,6 +4539,8 @@ function afterDecide(ids) {
   } else { ids.forEach(refreshHunk); clearTimeout(st.mmT); st.mmT = setTimeout(buildMinimap, 120); }
   renderSummary(); updateNav();
   if (st.vis.some(id => !st.dec.has(id))) dropToast('done'); // "Every shown change is reviewed" is no longer true
+  // A decision on another occurrence can change the selected item's count too.
+  if (st.cur >= 0 && ids.length <= 150 && !ids.includes(st.cur)) refreshItem(st.cur);
   if (!card.hidden) fillCard(st.card.id);
 }
 function undo(texts) {
@@ -4392,7 +4560,7 @@ function undo(texts) {
     return;
   }
   u.ids.forEach((id, i) => u.before[i] ? st.dec.set(id, u.before[i]) : st.dec.delete(id));
-  st.redo.push(u); afterDecide(u.ids); toast('Undone.', { key: 'undo' });
+  st.redo.push(u); afterDecide(u.ids); followGroup(u, true); toast('Undone.', { key: 'undo' });
 }
 function redo() {
   const u = st.redo.pop(); if (!u) { toast('Nothing to redo.'); return; }
@@ -4400,7 +4568,7 @@ function redo() {
     const now = Object.assign(snapshot(), u.state.opt ? { opt: engineOpts(), M: st.M } : {}), sides = withDecisions(u.state) || withDecisions(now) ? 'ab' : u.sides; // (see undo)
     putState(Object.assign({}, u.state, { undo: [{ state: now, sides }] }), sides); toast('Redone.' + (now.dec.size ? ' ' + yourDec(now.dec.size, 'cleared') : ''), { key: 'undo' }); return; }
   u.ids.forEach(id => u.after ? st.dec.set(id, u.after) : st.dec.delete(id));
-  st.undo.push(u); afterDecide(u.ids); toast('Redone.', { key: 'undo' });
+  st.undo.push(u); afterDecide(u.ids); followGroup(u); toast('Redone.', { key: 'undo' });
 }
 // switching views keeps your place: the change (or the spot) at the top of the view stays in view
 function topAnchor() {
@@ -4444,26 +4612,32 @@ function fillCard(id) {
   card.innerHTML =
     '<div class="hc-head"><span class="tdot t-' + h.tier + '"></span><span class="hc-cat">' + esc(headOf(h)) + '</span>' + (kind ? '<span class="hc-sub">' + esc(kind) + '</span>' : '') + '<span class="hc-idx">' + (i >= 0 ? (i + 1) + ' of ' + st.vis.length : 'hidden by filters') + '</span></div>' +
     flagHtml(h, 'hc-flag') +
-    '<div class="hc-diff" dir="auto">' + snippet(h, 420) + '</div>' +
+    '<div class="hc-diff" dir="auto">' + snippet(h, 420) + '</div>' + repeatHtml(h) +
     '<div class="hc-act"><button class="btn acc' + (d === 'acc' ? ' on' : '') + '" data-act="acc" aria-pressed="' + (d === 'acc') + '">' + icon('check') + 'Accept <kbd>A</kbd></button><button class="btn rej' + (d === 'rej' ? ' on' : '') + '" data-act="rej" aria-pressed="' + (d === 'rej') + '">' + icon('x') + 'Reject <kbd>R</kbd></button>' +
     (h.kind === 'move' ? '<button class="btn goto" data-act="goto">' + icon('swap') + 'Go to the other end <kbd>G</kbd></button>' : '') + '</div>';
 }
 function placeCard(anchor, evt) {
-  const rects = anchor.getClientRects(); if (!rects.length) { hideCard(true); return; }
-  let r = rects[0];
-  if (evt) for (const x of rects) if (evt.clientY >= x.top - 3 && evt.clientY <= x.bottom + 3) { r = x; break; }
+  // Next centers the whole mark. Its first line can be above the window for a long replacement.
   const sr = sc.getBoundingClientRect();
-  if (r.bottom < sr.top || r.top > sr.bottom) { hideCard(true); return; }
+  let r;
+  for (const x of anchor.getClientRects()) {
+    if (x.bottom < sr.top || x.top > sr.bottom) continue;
+    if (!r) r = x;
+    if (!evt || (evt.clientY >= x.top - 3 && evt.clientY <= x.bottom + 3)) { r = x; break; }
+  }
+  if (!r) { hideCard(true); return; }
+  const notes = $('#toasts'), bottom = notes.childElementCount ? notes.getBoundingClientRect().top : innerHeight;
+  card.style.maxHeight = Math.max(100, bottom - 16) + 'px';
   const cw = card.offsetWidth, ch = card.offsetHeight;
   const left = Math.min(Math.max(8, (evt ? evt.clientX : r.left + r.width / 2) - cw / 2), innerWidth - cw - 8);
   let top = r.bottom + 8;
-  if (top + ch > innerHeight - 8) top = Math.max(8, r.top - ch - 8);
+  if (top + ch > bottom - 8) top = Math.max(8, Math.min(r.top, bottom) - ch - 8);
   card.style.left = left + 'px'; card.style.top = top + 'px';
 }
 function showCard(id, anchor, pinned, evt) {
   clearTimeout(st.card.tHide); clearTimeout(st.card.tShow); // a pending hover must not replace the card a click just pinned
   st.card.id = id; st.card.anchor = anchor; st.card.pinned = !!pinned; st.card.evt = evt ? { clientX: evt.clientX, clientY: evt.clientY } : null;
-  fillCard(id); card.hidden = false; placeCard(anchor, st.card.evt);
+  fillCard(id); card.hidden = false; card.scrollTop = 0; placeCard(anchor, st.card.evt);
 }
 function hideCard(force) {
   clearTimeout(st.card.tShow);
@@ -4921,6 +5095,7 @@ function exportMenu(anchor) {
 /* ---------- modals ---------- */
 const focusables = r => $$('button,input,select,textarea,summary,a[href],[tabindex]:not([tabindex="-1"])', r).filter(x => !x.disabled && x.offsetParent !== null);
 function openModal(html, mount) {
+  dropToast('twins');
   closeModal();
   const opener = document.activeElement;
   const s = document.createElement('div'); s.className = 'scrim';
@@ -4969,6 +5144,7 @@ function openSettings() {
     setRow('paraMode', 'Paragraphs', 'Auto uses blank lines when the text has them, joins hard-wrapped lines, and otherwise treats every line as a paragraph.', segCtl('paraMode', [['auto', 'Auto'], ['blank', 'Blank lines'], ['line', 'Each line']])) +
     setRow('markdown', 'Read Markdown & HTML', 'Treat **bold**, # headings, [links](…) and &lt;tags&gt; as formatting: changes to them are filed under Formatting, and a link that now points elsewhere is flagged. Off: compare them as plain characters.', tglCtl('markdown')) +
     setRow('moves', 'Detect moved text', 'Recognize sentences and paragraphs that were relocated, even when also edited.', tglCtl('moves')) +
+    setRow('twinMin', 'Offer identical changes together', 'Minimum for a group offer, including the change you just decided. Off also hides the count of other matches.', segCtl('twinMin', ENUMS.twinMin.map(v => [v, v === '0' ? 'Off' : v]))) +
     '<h3>Privacy</h3>' +
     setRow('warnClose', 'Warn before closing', 'Ask before the tab closes while texts are loaded, since texts are never saved.', tglCtl('warnClose')) +
     setRow('reset', 'Forget my settings', 'Removes the only thing Diffy keeps: these preferences, stored in this browser.', '<button class="btn sm" data-reset aria-labelledby="lbl-reset">Reset</button>'),
@@ -4993,6 +5169,11 @@ function openSettings() {
 }
 function onSetting(k) {
   if (k === 'theme' || k === 'oled') applyTheme();
+  else if (k === 'twinMin') {
+    dropToast('twins');
+    if (st.screen === 'results' && st.cur >= 0) refreshItem(st.cur);
+    hideCard(true);
+  }
   else if (k === 'font' || k === 'size' || k === 'width') { applyType(); if (st.screen === 'results') requestAnimationFrame(buildMinimap); }
   else if (k === 'markup') { if (st.screen === 'results') renderDoc(); }
   else if (k === 'keys') { applyKeys(); if (st.screen === 'results') renderList(); }
@@ -5022,6 +5203,7 @@ function openHelp() {
   openModal(
     '<h2 id="mTitle">How Diffy works<button class="icon-btn" data-close title="Close" aria-label="Close help"><i data-icon="x"></i></button></h2>' +
     '<p class="lede">Paste or drop two drafts and press Compare. Go through the changes ' + (S.keys ? 'with J and K (or the list of changes)' : 'in the list of changes') + ' and <b>Accept</b> each one to use the revised wording or <b>Reject</b> it to keep the original. Then open <b>Final</b> to copy or download the text with your decisions applied. Changes you haven’t decided follow the “Undecided changes” choice there.</p>' +
+    '<p class="lede">Click a replacement to see how many identical changes are still undecided elsewhere. Choose <b>Next</b> to read another in context. Decide one and Diffy can offer to do the same for the rest. Press <b>Tab</b> from the document to reach the offer. <b>Undo</b> reverses just the group. The default minimum is three. Change it or turn this off in <b>Settings</b>.</p>' +
     '<h3>Reading the marks</h3><div class="prose-sm"><span class="h"><del class="d">Struck red</del></span> was removed, <span class="h"><ins class="i">underlined green</ins></span> was added, blue is moved text with a “moved” tag at each end, and a yellow dot and underline flag a change that can alter the meaning. After a decision, an accepted change keeps a solid green underline and a rejected one a dashed red underline. ¶ marks a paragraph split or merge; · and ↵ mark spacing and line-break changes. Hidden characters show as small yellow badges such as <span class="ctl">ZWSP</span> or <span class="ctl">RLO</span>.</div>' +
     '<h3>Keyboard</h3><div class="keys">' + keys.filter(([k]) => S.keys || k.includes(mod) || k[0] === 'Esc').map(([k, d]) => '<span>' + k.map(x => '<kbd>' + x + '</kbd>').join('') + '</span><span>' + d + '</span>').join('') + '</div>' +
     '<p class="note">The shortcuts that are a single key ' + (S.keys ? 'can be switched off in Settings.' : 'are switched off in Settings, so only these work now.') + '</p>' +
@@ -5074,6 +5256,17 @@ function loadExample(now) {
 
 /* ---------- wiring ---------- */
 function wire() {
+  // A longer offer can wrap onto several lines. Keep the current item in reach when it appears on the sheet.
+  if (window.ResizeObserver) {
+    const notes = $('#toasts'), pane = $('#pChanges');
+    new ResizeObserver(() => {
+      if (!$('[data-key="twins"]', notes)) return;
+      pane.style.setProperty('--notes-h', notes.offsetHeight + 'px');
+      if (!narrow() || !sheetOpen()) return;
+      const ci = $('.ci:focus-within', clist) || $('.ci.cur', clist);
+      if (ci) { listPad(); ci.scrollIntoView({ block: 'nearest' }); }
+    }).observe(notes);
+  }
   // the whole text of a box typed over, or deleted, is another text: Diffy starts over, and follows the box's own undo
   // and redo (see boxEdit); every edit is noted (see boxInput)
   for (const [side, area] of [['a', ta], ['b', tb]]) {
@@ -5226,6 +5419,7 @@ function wire() {
     if (e.target.closest('#moreList')) { st.listLimit = Infinity; renderList(); return; }
     const it = e.target.closest('.ci'); if (!it) return;
     const id = +it.dataset.h, b = e.target.closest('[data-act]');
+    if (b && b.dataset.act === 'nextTwin') { jumpTwin(id, false); return; }
     if (b && b.dataset.act === 'goto') { if (S.view === 'final') setView(st.lastDoc); requestAnimationFrame(() => jumpMove(id, null)); return; }
     if (b) { const v = b.dataset.act; decide([id], st.dec.get(id) === v ? null : v); return; }
     if (S.view === 'final') { setView(st.lastDoc); requestAnimationFrame(() => select(id, { card: true })); return; }
@@ -5270,6 +5464,7 @@ function wire() {
   card.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const id = st.card.id, v = b.dataset.act;
+    if (v === 'nextTwin') { jumpTwin(id, true); return; }
     if (v === 'goto') { jumpMove(id, st.card.anchor); return; }
     decide([id], st.dec.get(id) === v ? null : v);
     st.card.pinned = true;
@@ -5303,6 +5498,7 @@ function wire() {
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') {
       if (st.modal) closeModal(); else if (st.menu) closeMenu(true); else if (st.priv) closePriv();
+      else if (tg === $('#toasts [data-key="twins"] button')) { dropToast('twins'); sc.focus({ preventScroll: true }); }
       else if (st.screen === 'results' && narrow() && sheetOpen()) setSheet(false);
       else if (!card.hidden) hideCard(true); else if (st.cur >= 0) select(-1);
       return;
@@ -5318,6 +5514,12 @@ function wire() {
     if (!S.keys && !mod && e.key.length === 1) return; // the one-key shortcuts are switched off in Settings
     if (st.screen !== 'results') { if (e.key === '?') { openHelp(); e.preventDefault(); } return; }
     if (mod || e.altKey) return;
+    // From the document, reach the offer without tabbing through the entire review list. Enter still needs
+    // a deliberate press, and the letter keys work as usual if the reader ignores the offer.
+    if (e.key === 'Tab' && !e.shiftKey && (tg === sc || tg === document.body)) {
+      const offer = $('#toasts [data-key="twins"] button');
+      if (offer) { e.preventDefault(); offer.focus(); return; }
+    }
     // letter case from Shift alone, so Caps Lock can't turn a/r into accept/reject-all
     const k = e.key.length === 1 ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
     switch (k) {

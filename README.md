@@ -1,6 +1,6 @@
 # Diffy
 
-**See what changed between two drafts. Show them to no one.**
+**See what changed between two drafts. Keep it private.**
 
 ![Diffy comparing two drafts of a text. Removed words are struck through in red, added words are underlined in green, moved sentences are blue, and yellow dots mark the edits that change the meaning.](screenshot.png)
 
@@ -31,7 +31,7 @@ Diffy never receives your text in the first place. All the work happens on your 
 - **Sees what you can't.** *liable* → *viable*. A letter from another alphabet hiding in a word. Invisible characters, and ones that flip the direction of the text.
 - **Keeps the noise out of the way.** Spelling, punctuation, quotes, spacing and formatting each get a category you can hide. "Meaning only" leaves just the edits that matter.
 - **Follows moves.** A paragraph that moved, even one edited on the way, shows up as a move, not as something deleted here and something new over there.
-- **Track changes, minus Word.** Accept or reject each change, then copy or download the finished text.
+- **Track changes, minus Word.** Accept or reject changes one at a time or decide identical replacements together, then copy or download the finished text.
 - **Opens real files.** Word documents (`.docx`), LibreOffice and OpenOffice documents (`.odt`), plain text, Markdown and saved web pages.
 - **Gives you something to send.** The finished text, a marked-up page that shows every change, a printout or a PDF.
 
@@ -41,7 +41,11 @@ Diffy never receives your text in the first place. All the work happens on your 
 2. Paste the old version into **Original** and the new one into **Revised**. Or drop two files onto the page: the older one becomes the original.
 3. Press **Compare**.
 
-Go through the changes one at a time and accept or reject each, the way you would with tracked changes in Word. A yellow dot marks a change that can alter the meaning. When you are done, open **Final** to copy or download the finished text.
+Accept or reject each change, the way you would with tracked changes in Word. A yellow dot marks a change that can alter the meaning.
+
+If the same replacement turns up several times, click it and choose **Next** to read the others in context. Once you decide one, Diffy can offer to do the same for the rest. **Undo** takes back the group and keeps your first choice.
+
+When you are done, open **Final** to copy or download the finished text.
 
 Just curious? [Open the built-in example](https://krulsenpai.github.io/diffy/diffy.html#example), or press **Try an example** on the first screen, then **Compare**.
 
