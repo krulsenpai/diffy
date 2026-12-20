@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.2.0: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.2.1: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   (Diffy cannot check for updates itself: it cannot reach the internet, by design.)
 
@@ -19,7 +19,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cdbrxm4zEw5wwmtN979dhAmcswC9/1boBFMWck2qnsc='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QLwvlRZDsTuIUuCf1RixiI6oEbMfXnAVtJCpmv2Dre0='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -269,10 +269,10 @@ del,ins{text-decoration:none}
 /* (each part of the underline is set by itself: not every browser reads a thickness inside the short form) */
 .h.acc .i:not(.s){text-decoration-line:underline;text-decoration-style:solid;text-decoration-thickness:2px;text-decoration-color:var(--ins-line);text-underline-offset:.3em}
 .h.rej .d:not(.s){text-decoration-line:underline;text-decoration-style:dashed;text-decoration-thickness:2px;text-decoration-color:var(--del-line);text-underline-offset:.3em}
-.h.off .i:not(.s){text-decoration-line:underline;text-decoration-style:dotted;text-decoration-thickness:1px;text-decoration-color:var(--line-2);text-underline-offset:.3em}
-.uni .h.acc .d,.uni .h.off:not(.rej) .d,.uni .h.rej .i{display:none}
+.h.off .i:not(.s),.uni .h.off .d:not(.s){text-decoration-line:underline;text-decoration-style:dotted;text-decoration-thickness:1px;text-decoration-color:var(--line-2);text-underline-offset:.3em}
+.uni .h.acc .d,.uni .h.off:not(.rej):not(.old) .d,.uni .h.rej .i,.uni .h.old .i{display:none}
 .uni .h.acc .pm.i,.uni .h.rej .pm.d{display:none}
-.uni .blk.acc.blk-mvs,.uni .blk.rej.blk-mvd,.uni .blk.off.blk-del:not(.rej),.uni .blk.off.blk-ins.rej,.uni .blk.off.blk-mvs:not(.rej){display:none}
+.uni .blk.acc.blk-mvs,.uni .blk:is(.rej,.old).blk-mvd,.uni .blk.off:is(.blk-del,.blk-mvs):not(.rej):not(.old),.uni .blk.off.blk-ins:is(.rej,.old){display:none}
 /* a decision that leaves no words behind (an accepted deletion, a rejected insertion) keeps a small caret where the
    words were, so it can still be found, read and undone in the text */
 .uni .h.acc.od:not(.off):not(.sep)::after,.uni .h.rej.oi:not(.off):not(.sep)::after{content:"\2038";font:600 .95em/1 var(--sans);padding:0 .1em;cursor:pointer}
@@ -312,8 +312,12 @@ del,ins{text-decoration:none}
 .sum-txt .link{border:0;background:none;padding:0;color:var(--tx-3);font-size:12.5px;cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
 .sum-txt .link:hover{color:var(--tx)}
 .sum-done{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 18px 14px;border-bottom:1px solid var(--line);margin-top:-4px}
+.sum-done span{width:100%;font-size:13px;color:var(--tx-2)}
 .phead{display:none}
-.ptabs{display:flex;gap:4px;padding:10px 14px 0}
+.panel-tabs{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:10px 14px 0}
+.ptabs{display:flex;gap:4px}
+#clearDec{border:0;background:none;padding:4px;color:var(--tx-3);font-size:12px;cursor:pointer}
+#clearDec:hover{color:var(--tx);text-decoration:underline}
 .ptabs button{border:0;background:none;padding:7px 10px;border-radius:8px 8px 0 0;color:var(--tx-3);font-weight:500;cursor:pointer;border-bottom:2px solid transparent}
 .ptabs button.on{color:var(--tx);border-bottom-color:var(--accent)}
 .pbody{flex:1;overflow:auto;min-height:0;border-top:1px solid var(--line)}
@@ -501,10 +505,10 @@ input[type=range]{accent-color:var(--accent);width:150px}
   #panelBtn{display:inline-flex;align-items:center;width:auto;padding:0 10px;gap:6px}
   .panel-lbl{display:inline;font-size:13px;font-weight:500}
   /* messages stay clear of the buttons at the foot of the open review sheet */
-  body:has(.results.panel-open) .toasts{bottom:76px}
-  /* The group offer sits above the footer. End the list just above it so it never covers a choice. */
+  body:has(.results.panel-open) .toasts{bottom:68px;max-height:24vh;overflow:auto;padding-block:8px}
+  /* End the list above the messages so that an offer or Undo never covers a choice. */
   .results.panel-open #pChanges{container-type:size}
-  body:has(.toast[data-key="twins"]) .results.panel-open #pChanges{margin-bottom:calc(var(--notes-h,54px) + 32px)}
+  body:has(.toast) .results.panel-open .pbody{margin-bottom:calc(var(--notes-h,70px) + 16px)}
   @container (max-height:300px){.filters:not(.open){position:static}}
 }
 @media (max-width:820px){
@@ -528,8 +532,23 @@ input[type=range]{accent-color:var(--accent);width:150px}
   .top-mid,.pill span{display:none}
 }
 @media (max-width:480px){
-  .pfoot .btn{padding:0 8px}
+  .pfoot .btn{padding:0 4px;gap:4px}
   .dtool{gap:6px;padding:8px 10px}
+}
+/* On a short screen the summary and footer can take up the entire panel. Scroll them with the list,
+   keeping Close in reach and leaving room for an offer or Undo below the sheet. */
+@media (max-height:540px), (max-width:1100px) and (max-height:640px){
+  .results.panel-open .panel,.results.panel-open .sheet-scrim{top:0}
+  .panel{overflow:auto;overscroll-behavior:contain}
+  .panel>*{flex-shrink:0}
+  .panel .pbody{overflow:visible;flex:1 0 auto}
+  .panel .filters:not(.open){position:static}
+  .phead{position:sticky;top:0;z-index:2;padding-bottom:6px;background:var(--bg-2)}
+  .results.panel-open .panel{scroll-padding-top:56px}
+  .results.panel-open #pChanges{container-type:normal}
+  body:has(.toast) .results.panel-open .pbody{margin-bottom:0}
+  body:has(.results.panel-open) .toasts{bottom:0;max-height:40vh}
+  body:has(.toast) .results.panel-open .panel{bottom:var(--notes-h,70px)}
 }
 @media (pointer:coarse){
   .icon-btn,.in-tools .icon-btn{width:40px;height:40px}
@@ -670,7 +689,10 @@ input[type=range]{accent-color:var(--accent);width:150px}
         <div class="phead"><span>Review</span><button class="icon-btn" id="panelClose" title="Close (Esc)" aria-label="Close the review panel"><i data-icon="x"></i></button></div>
         <div class="summary" id="summary"></div>
         <div id="sumExtra"></div>
-        <div class="ptabs" id="ptabs" role="tablist" aria-label="Review panel"><button data-tab="changes" class="on" role="tab" id="tabChanges" aria-controls="pChanges" aria-selected="true">Changes</button><button data-tab="insights" role="tab" id="tabInsights" aria-controls="pInsights" aria-selected="false" tabindex="-1">Insights</button></div>
+        <div class="panel-tabs">
+          <div class="ptabs" id="ptabs" role="tablist" aria-label="Review panel"><button data-tab="changes" class="on" role="tab" id="tabChanges" aria-controls="pChanges" aria-selected="true">Changes</button><button data-tab="insights" role="tab" id="tabInsights" aria-controls="pInsights" aria-selected="false" tabindex="-1">Insights</button></div>
+          <button id="clearDec" title="Clear every accept and reject (Ctrl+Z brings them back)" hidden>Clear decisions</button>
+        </div>
         <div class="pbody" id="pChanges" role="tabpanel" aria-labelledby="tabChanges"><div class="filters" id="filters"></div><div class="clist" id="clist" translate="no"></div></div>
         <div class="pbody" id="pInsights" role="tabpanel" aria-labelledby="tabInsights" hidden></div>
         <div class="pfoot">
@@ -3633,7 +3655,7 @@ return {
 // The version is also written in the comment at the top of the file (the tests keep the two in step).
 // Diffy is made to be downloaded once and then used for months from someone's own computer, so nothing in it is a
 // clickable link and nothing in it needs the internet: an address is always plain text to copy.
-const VERSION = '1.2.0', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.2.1', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol); // opened from a website, not from a file on this computer
 const TITLE = document.title; // the page's own title, put back whenever no comparison is on screen
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3671,8 +3693,7 @@ const hydrate = (root = document) => { for (const el of $$('i[data-icon]', root)
 /* ---------- settings (the only thing ever persisted) ---------- */
 const LS = 'diffy.settings.v1';
 const DEF = { theme: 'system', oled: true, font: 'serif', size: 18, width: 'normal', view: 'inline', paraMode: 'auto', markdown: true, moves: true, markup: true, keys: true, twinMin: '3', warnClose: true, panel: true, filtersOpen: false, hidden: { space: true, typo: true } };
-// "Final" and "keep the original for undecided changes" are per session: remembering them once made a new session
-// open straight onto the unchanged original, ready to copy
+// Final and its choice for undecided changes belong to the current drafts. Save only the last marked view.
 const ENUMS = { theme: ['system', 'light', 'dark'], font: ['serif', 'sans', 'mono'], width: ['narrow', 'normal', 'wide'], view: ['inline', 'split'], paraMode: ['auto', 'blank', 'line'], twinMin: ['0', '2', '3', '5', '10'] };
 const RANGES = { size: [14, 24] };
 function loadSettings() {
@@ -3753,7 +3774,11 @@ function toast(msg, o = {}) {
   const dismiss = () => { clearTimeout(el._t); el.remove(); };
   if (o.action) {
     const b = document.createElement('button'); b.textContent = o.action;
-    b.addEventListener('click', () => { if (el.isConnected) { dismiss(); o.run(); } });
+    b.addEventListener('click', () => {
+      if (!el.isConnected) return;
+      if (sheetOpen() && document.activeElement === b) $('#panelClose').focus({ preventScroll: true });
+      dismiss(); o.run();
+    });
     el.appendChild(b);
   }
   box.appendChild(el);
@@ -3844,33 +3869,56 @@ function updateLive() {
 const withDecisions = s => s.dec.size > 0 || s.undo.concat(s.redo).some(u => !u.state);
 function snapshot() {
   const keep = withDecisions(st);
-  return { a: ta.value, b: tb.value, names: Object.assign({}, st.names), loaded: Object.assign({}, st.loaded), opt: keep ? engineOpts() : null, M: keep ? st.M : null, dec: st.dec, undo: st.undo, redo: st.redo, notes: keep ? { a: noteOf(edited.a), b: noteOf(edited.b) } : null };
+  return { a: ta.value, b: tb.value, names: Object.assign({}, st.names), loaded: Object.assign({}, st.loaded), pendNew: st.pendNew, opt: keep ? engineOpts() : null, M: keep ? st.M : null, dec: st.dec, undo: st.undo, redo: st.redo, notes: keep ? { a: noteOf(edited.a), b: noteOf(edited.b) } : null };
 }
 const yourDec = (n, what) => 'Your ' + pl(n, 'decision') + (n === 1 ? ' is ' : ' are ') + what + '.';
+function historyNote(left, restored) {
+  if (left && restored) return ' Restored ' + pl(restored, 'decision') + ' for this draft. ' +
+    pl(left, 'decision') + (left === 1 ? ' stays' : ' stay') + ' with the other draft.';
+  return restored ? ' ' + yourDec(restored, 'back') : left ? ' ' + yourDec(left, 'cleared') : '';
+}
 // A fresh start: the decisions made on the last comparison are cleared, and the start goes into the undo history as one
 // step that holds the state before it (snap), so that Ctrl+Z brings all of it back (see undo). sides: the boxes the start
 // puts another text in ('a', 'b', 'ab', or '' for a setting switched). Undo puts back the texts of those boxes only, and
 // the other one keeps what was typed there since, where no decisions are involved (see undo). Returns that step, or null when nothing was decided,
-// nothing could be undone and no text was lost (lost: a text the user had is gone).
+// nothing could be undone and no text or choice for undecided changes was lost.
 function startOver(snap, sides, lost) {
-  st.dec = new Map(); st.redo = []; st.undo = lost || snap.dec.size || snap.undo.length ? [{ state: snap, sides }] : [];
+  if (sides) { st.pendNew = true; S.view = st.lastDoc; st.cur = -1; }
+  st.dec = new Map(); st.redo = []; st.undo = lost || snap.dec.size || snap.undo.length || (sides && !snap.pendNew) ? [{ state: snap, sides }] : [];
   dropToast('undo'); dropToast('text'); dropToast('done'); // ("Every shown change is reviewed" is no longer true)
   return st.undo[0] || null;
 }
 // Another text put in a box (a file, a paste, the example, a box cleared) is another document: Diffy starts over, as
 // it does when a comparison setting is switched or the texts are swapped. texts, names: by side, 'a' or 'b'. hint: see
 // replaced.
-function setTexts(texts, names, msg, hint) {
+function setTexts(texts, names, msg, hint, compare = false) {
+  const reviewing = st.screen === 'results';
   const snap = snapshot(), sides = Object.keys(texts), one = sides.length === 1 ? sides[0] : '';
+  const request = one && incoming[one];
   for (const side of sides) { setBox(side, texts[side]); st.names[side] = names[side] || ''; st.loaded[side] = names[side] ? texts[side] : ''; }
   // (boxes that hold the same texts again, with nothing decided, start nothing new: the undo history stays as it was)
   const step = snap.dec.size || sides.some(s => (s === 'a' ? ta : tb).value !== snap[s]) ? startOver(snap, sides.join(''), lostText(snap, one)) : null;
-  st.version++; updateCounts(); updateLive();
+  // Two independent reads can finish before the first message is painted. Carry the warning
+  // forward only for the other pending read and only while these are consecutive Undo steps.
+  if (step && one) {
+    const prev = snap.undo[snap.undo.length - 1];
+    if (snap.dec.size) step.otherRead = incoming[one === 'a' ? 'b' : 'a'];
+    if (request && prev?.otherRead === request) {
+      msg += (/[.!?]$/.test(msg) ? ' ' : '. ') + yourDec(prev.state.dec.size, 'cleared') + ' Undo twice to restore the previous review.';
+      step.paired = true;
+    }
+  }
+  st.version++;
+  // A file or paste may finish after Compare. Retire the old controls before the live count can
+  // replace their comparison. Stay in the boxes if the new pair can't be compared yet.
+  if (reviewing) showCompose(); else { updateCounts(); updateLive(); }
   replaced(snap, msg, one, step, hint);
+  if ((reviewing || compare) && (!one || (ta.value.trim() && tb.value.trim()))) compareNow();
 }
 // The whole text of a box typed over or deleted is another text too (was: what the box held)
 function typedOver(side, was, what) {
-  const snap = Object.assign(snapshot(), { [side]: was }), step = startOver(snap, side);
+  // Even the default choice for undecided words may differ from the one chosen on the next pair.
+  const snap = Object.assign(snapshot(), { [side]: was }), step = startOver(snap, side, true);
   if (snap.dec.size) replaced(snap, what + ' the ' + (side === 'a' ? 'original' : 'revised text') + '.', side, step);
 }
 // A box tells boxEdit of each edit before it is made (e: its beforeinput event) and after (no e). The edit replaces the
@@ -3879,21 +3927,30 @@ function typedOver(side, was, what) {
 // decisions were cleared. The box's own undo and redo (Ctrl+Z and Ctrl+Y with the cursor in a box) are known by the
 // texts they leave, never by what was selected (an undo selects the text it brings back): when the boxes hold again the
 // texts of the last fresh start, with the same settings, that start is undone and its decisions come back, as with
-// Ctrl+Z outside the boxes; when they hold again the texts it left, once undone, Diffy starts over again. The boxes keep
+// Ctrl+Z outside the boxes. Redo restores the replacement with its own Final choice. The boxes keep
 // the texts the browser put there, so that its undo and redo go on working.
-// boxBefore: what each box held before the edit, or null once the edit has started over.
-const boxBefore = { a: '', b: '' };
+// boxBefore: the edit and the text before it, or null when the edit already started over.
+const boxBefore = { a: null, b: null };
 // untouched: whether each box holds a text Diffy put there (or nothing yet), untyped since. Its own undo has nothing
 // to undo then, so Ctrl+Z and Ctrl+Y in it are Diffy's (see the keys).
 const untouched = { a: true, b: true };
+// Each box belongs to the last read started for it, until something else fills or edits it.
+// Two files dropped together have to stay current together. Separate reads can finish in either order.
+const incoming = { a: null, b: null };
+function beginRead(sides) {
+  const request = {};
+  for (const side of sides) incoming[side] = request;
+  return () => [...sides].every(side => incoming[side] === request);
+}
 // puts a text in a box. One whose text changes is untouched, and the note of what was typed there starts over. One set
 // to the text it holds keeps both: its mark, so Ctrl+Z there stays the box's own, as before, and its note, which still
 // leads from the last comparison to that text. (Started over, the note of a box given a file that held just what was
 // typed there led from nowhere: a decision brought back by Ctrl+Z on that comparison went, with the message.)
 function setBox(side, text) {
+  incoming[side] = null;
   const box = side === 'a' ? ta : tb, was = box.value;
   box.value = text;
-  if (box.value !== was) { untouched[side] = true; freshEdits(side); }
+  if (box.value !== was) { st.boxRedo = null; untouched[side] = true; freshEdits(side); }
 }
 // What was typed in each box since its text was last compared, set to another or put back: the text it started from,
 // the text it holds, the text before the last edit, and each edit in turn (E.editOf), so that remap can follow a change
@@ -3913,20 +3970,59 @@ function noteEdit(side, text) {
 }
 function boxEdit(side, area, e) {
   if (e) {
-    const was = boxBefore[side] = area.value;
+    const was = area.value;
+    boxBefore[side] = { was, type: e.inputType };
     if (!/^history/.test(e.inputType) && was.trim() && area.selectionStart === 0 && area.selectionEnd === was.length) { typedOver(side, was, /^delete/.test(e.inputType) ? 'Cleared' : 'Replaced'); boxBefore[side] = null; }
     return;
   }
-  const was = boxBefore[side];
-  if (was === null) return;
-  const holds = u => !!(u && u.state) && u.state.a === ta.value && u.state.b === tb.value && (!u.state.opt || sameOpts(u.state.opt, engineOpts()));
-  if (holds(st.undo[st.undo.length - 1])) undo({ [side]: was });
-  else if (was.trim() && (!area.value.trim() || holds(st.redo[st.redo.length - 1]))) typedOver(side, was, area.value.trim() ? 'Replaced' : 'Cleared');
+  const edit = boxBefore[side]; boxBefore[side] = null;
+  if (!edit) { st.boxRedo = null; return; }
+  const { was, type } = edit;
+  const sameTexts = u => u?.state && u.state.a === ta.value && u.state.b === tb.value;
+  const sameSettings = u => !u.state.opt || sameOpts(u.state.opt, engineOpts());
+  const holds = u => sameTexts(u) && sameSettings(u);
+  // The browser can undo a replacement past decisions and settings, and can redo it after
+  // a decision has cleared Diffy's Redo. A new edit ends that browser history.
+  const first = st.undo[0], last = st.undo[st.undo.length - 1], next = st.redo[st.redo.length - 1];
+  if (!/^history/.test(type)) {
+    st.boxRedo = null;
+    if (next?.refill) st.redo.length = 0;
+  }
+  const forward = st.boxRedo?.sides === side ? st.boxRedo : next;
+  let prior = first;
+  if (type === 'historyUndo') while (prior?.sides === '') prior = prior.state.undo[0];
+  const back = type === 'historyUndo' && prior?.sides === side;
+  if (type === 'historyRedo' && sameTexts(forward) && forward.sides === side) {
+    if (sameSettings(forward)) redo({ [side]: was }, forward);
+    else {
+      // A setting can regroup changes. Only the draft's wording choice is independent of that grouping.
+      typedOver(side, was, 'Replaced');
+      st.pendNew = forward.state.pendNew;
+    }
+    st.boxRedo = null;
+  }
+  // Chromium can report the second Redo after Delete and Paste with the box still empty.
+  // Only supply the saved refill for that exact empty box, with the other draft unchanged.
+  else if (type === 'historyRedo' && next?.refill && next.sides === side && !was && !area.value &&
+    (side === 'a' ? tb.value === next.state.b : ta.value === next.state.a) && sameSettings(next)) redo();
+  else if (holds(last) || (back && prior === first && holds(first))) {
+    undo({ [side]: was });
+    st.boxRedo = st.redo[0];
+  } else if (back && (sameTexts(prior) || (was.trim() && !area.value.trim()))) {
+    // The box reached either a replacement underneath a setting or the empty box between
+    // Delete and Paste. Leave the setting in effect. Save the outgoing review for Redo.
+    const pasted = Object.assign(snapshot(), { [side]: was, undo: st.undo.slice(1) });
+    st.boxRedo = { state: pasted, sides: side, refill: !area.value.trim() };
+    st.undo = [first]; st.redo = [st.boxRedo]; st.dec = new Map();
+    st.pendNew = sameTexts(prior) ? prior.state.pendNew : true; st.cur = -1; S.view = st.lastDoc;
+    dropToast('undo');
+    if (pasted.dec.size) toast(yourDec(pasted.dec.size, 'cleared') + ' Redo restores the draft and its decisions.', { key: 'undo' });
+  } else if (was.trim() && (!area.value.trim() || holds(next))) typedOver(side, was, area.value.trim() ? 'Replaced' : 'Cleared');
 }
 // An edit made in a box, once the box holds what it left (its input event): the box is typed in, the edit may start
 // over (boxEdit), and it is noted after that, so that a fresh start it makes keeps the note as it stood before this
 // edit, with the text before it. The texts are compared again at the next pause.
-function boxInput(side, area) { untouched[side] = false; boxEdit(side, area, null); noteEdit(side, area.value); textChanged(); }
+function boxInput(side, area) { incoming[side] = null; untouched[side] = false; boxEdit(side, area, null); noteEdit(side, area.value); textChanged(); }
 // and so is the other box's text: Swap starts over
 function swapTexts() {
   const snap = snapshot();
@@ -3935,15 +4031,23 @@ function swapTexts() {
   const step = startOver(snap, 'ab'); st.version++; updateCounts(); updateLive();
   if (snap.dec.size) replaced(snap, 'Swapped.', '', step);
 }
-// puts a state back (see snapshot) and shows it. sides: the boxes whose texts, and file names, it puts back (see undo); a
-// box it leaves keeps what was typed there since. kept: those boxes hold its texts already, and are left alone (a text set in a box ends the
-// browser's own undo and redo there). A state without a comparison leaves the last one made: it tells onSetting the
-// settings the texts were last compared with, so a setting switched next is a step, until the texts are compared again.
-function putState(s, sides, kept) {
+// Put a state back (see snapshot) and keep the current one for the reverse step (back). An untouched side
+// keeps anything typed there since. With kept, the browser's own Undo has already restored the text. Setting
+// it again would end its Undo and Redo. A state without a comparison leaves the last one made, so onSetting
+// knows which settings the texts were last compared with.
+function putState(step, now, back, kept) {
+  const s = step.state;
+  // Restore both boxes whenever a decision depends on their exact contents. Only a draft replacement
+  // changes the choice for undecided words. Undoing a comparison setting leaves that choice alone.
+  const sides = withDecisions(s) || withDecisions(now) ? 'ab' : step.sides;
+  if (step.sides) st.pendNew = s.pendNew;
   for (const side of sides) { if (!kept) setBox(side, s[side]); st.names[side] = s.names[side]; st.loaded[side] = s.loaded[side]; }
   if (s.opt) { Object.assign(S, s.opt); save(); }
   if (s.M) st.M = s.M;
   st.dec = s.dec; st.undo = s.undo; st.redo = s.redo; st.cur = -1; st.version++;
+  const reverse = Object.assign({}, step, { state: now });
+  if (back === 'undo') st.undo = [reverse, ...s.undo];
+  else st.redo = [reverse];
   // (the note of what was typed since its comparison, where the box holds what the note says it does)
   if (s.notes) for (const side of ['a', 'b']) { const N = s.notes[side]; if (N && N.now === (side === 'a' ? ta : tb).value) edited[side] = noteOf(N); else freshEdits(side); }
   if (st.modal && st.modal.querySelector('[data-set]')) syncSettings(st.modal); // (an open Settings dialog shows the settings put back)
@@ -4031,7 +4135,11 @@ function compareNow() {
   if (!big) { safely(() => { ensureModel(); showResults(); }); return; }
   const busy = document.createElement('div'); busy.className = 'busy'; busy.textContent = 'Reading both versions…';
   $('main').appendChild(busy);
-  setTimeout(() => { safely(() => { ensureModel(); showResults(); }); busy.remove(); }, 30);
+  const version = st.version;
+  setTimeout(() => {
+    if (st.version === version && !st.modal) safely(() => { ensureModel(); showResults(); });
+    busy.remove();
+  }, 30);
 }
 function showResults(push = true) {
   closePriv();
@@ -4043,13 +4151,14 @@ function showResults(push = true) {
   renderAll();
   sc.scrollTop = 0;
   // so the keys scroll the text: Page Down, Space, the arrows
-  sc.focus({ preventScroll: true });
+  (sheetOpen() ? $('#panelClose') : sc).focus({ preventScroll: true });
 }
 function showCompose() {
-  dropToast('twins');
+  dropToast('twins'); dropToast('done'); dropToast('prompt');
   hideCard(true); closeMenu(); closePriv(); setSheet(false, true);
   st.screen = 'compose';
   $('#results').hidden = true; $('#compose').hidden = false;
+  mm.innerHTML = ''; clist.innerHTML = ''; docEl.innerHTML = '';
   $('#topMid').innerHTML = ''; document.title = TITLE;
   updateCounts(); updateLive();
 }
@@ -4065,9 +4174,11 @@ function computeVis() {
   st.vis = M.order.filter(id => visible(M.hunks[id]));
   st.visSet = new Set(st.vis);
 }
+// An undecided change hidden in Inline reads the same way as Final. It stays undecided.
+const showOld = h => S.view === 'inline' && !st.visSet.has(h.id) && !st.dec.has(h.id) && !st.pendNew;
 function stateCls(h) {
   const d = st.dec.get(h.id);
-  return (d ? ' ' + d : '') + (h.id === st.cur ? ' cur' : ''); // (whether it is hidden comes from o.hidden)
+  return (d ? ' ' + d : showOld(h) ? ' old' : '') + (h.id === st.cur ? ' cur' : '');
 }
 const isNew = h => { const d = st.dec.get(h.id); return d === 'acc' ? true : d === 'rej' ? false : st.pendNew; };
 
@@ -4088,7 +4199,7 @@ const textExt = () => /\.(md|markdown|mdown)$/i.test(st.names.b || st.names.a) ?
 function renderDoc() {
   hideCard(true);
   st.card.rest = true; // new text may now sit under a resting pointer: no hover card until the pointer moves
-  const M = st.M, o = { markup: S.markup, cls: stateCls, dec: h => st.dec.get(h.id), hidden: h => !st.visSet.has(h.id) };
+  const M = st.M, o = { markup: S.markup, cls: stateCls, dec: h => showOld(h) ? 'rej' : st.dec.get(h.id), hidden: h => !st.visSet.has(h.id) };
   $('#finalBar').hidden = S.view !== 'final';
   $('#nav').style.visibility = S.view === 'final' ? 'hidden' : '';
   docEl.classList.toggle('is-split', S.view === 'split');
@@ -4099,7 +4210,8 @@ function renderDoc() {
     let acc = 0, rej = 0; for (const v of st.dec.values()) v === 'acc' ? acc++ : rej++;
     const pend = M.order.length - acc - rej;
     $('#pendWrap').hidden = pend === 0;
-    $('#finalInfo').textContent = !M.order.length ? 'No changes.' : pend ? acc + ' accepted · ' + rej + ' rejected · ' + pend + ' undecided' : 'All ' + pl(M.order.length, 'change') + ' decided: ' + acc + ' accepted, ' + rej + ' rejected.';
+    $('#finalInfo').textContent = !M.order.length ? 'No changes.' : pend ? acc + ' accepted · ' + rej + ' rejected · ' + pend + ' undecided'
+      : M.order.length === 1 ? (acc ? '1 change accepted.' : '1 change rejected.') : 'All ' + pl(M.order.length, 'change') + ' decided: ' + acc + ' accepted, ' + rej + ' rejected.';
     $('#dlLbl').textContent = 'Download ' + textExt();
     html = '<div class="final" dir="auto" tabindex="-1">' + vis(finalText()) + '</div>';
   } else {
@@ -4156,7 +4268,8 @@ function refreshHunk(id) {
   const d = st.dec.get(id), on = st.visSet.has(id);
   for (const el of docEl.querySelectorAll('[data-h="' + id + '"]')) {
     if (el.classList.contains('mvtag')) continue;
-    el.classList.toggle('off', !on); el.classList.toggle('acc', d === 'acc'); el.classList.toggle('rej', d === 'rej'); el.classList.toggle('cur', id === st.cur);
+    el.classList.toggle('off', !on); el.classList.toggle('old', showOld(st.M.hunks[id]));
+    el.classList.toggle('acc', d === 'acc'); el.classList.toggle('rej', d === 'rej'); el.classList.toggle('cur', id === st.cur);
   }
   refreshItem(id);
   const tk = mm.querySelector('.tk[data-h="' + id + '"]'); if (tk) tk.classList.toggle('dec', !!d);
@@ -4183,7 +4296,7 @@ function renderSummary() {
   const M = st.M, s = M.stats, n = st.vis.length, C = 2 * Math.PI * 24;
   const fl = st.vis.filter(id => M.hunks[id].flags.length).length;
   let decided = 0; for (const id of st.vis) if (st.dec.has(id)) decided++;
-  const hidden = M.order.length - n, hiddenDec = st.dec.size - decided;
+  const hidden = M.order.length - n, hiddenDec = st.dec.size - decided, pending = hidden - hiddenDec;
   // the ring is review progress; similarity is stated in words next to it
   const prog = n ? decided / n : 0;
   document.title = n ? 'Diffy · ' + decided + '/' + n + ' reviewed' : 'Diffy';
@@ -4192,10 +4305,12 @@ function renderSummary() {
     '<div class="sum-txt"><div class="big">' + pl(n, 'change') + (fl ? ' · <span style="color:var(--flag)">' + fl + ' flagged</span>' : '') + '</div>' +
     '<div class="small"><span>' + pct(M) + ' similar</span>' +
     (s.added ? '<span class="plus">+' + pl(s.added, 'word') + '</span>' : '') + (s.removed ? '<span class="minus">−' + pl(s.removed, 'word') + '</span>' : '') +
-    (hidden ? '<span>' + hidden + ' hidden' + (hiddenDec ? ' (' + hiddenDec + ' decided)' : '') + ' · <button class="link" data-showall>show all</button></span>' : '') +
-    (st.dec.size ? '<button class="link" data-act="cleardec" title="Clear every accept and reject (Ctrl+Z brings them back)">Clear decisions</button>' : '') + '</div></div>';
+    (hidden ? '<span>' + hidden + ' hidden' + (hiddenDec ? ' (' + hiddenDec + ' decided)' : '') + ' · <button class="link" data-showall>show all</button></span>' : '') + '</div></div>';
+  $('#clearDec').hidden = !st.dec.size;
   $('#sumExtra').innerHTML = n && decided === n
-    ? '<div class="sum-done"><b>All shown changes are reviewed.</b><button class="btn sm primary" data-act="final">Open the final text</button><button class="btn sm" data-act="copyfinal">' + icon('copy') + 'Copy it</button></div>' : '';
+    ? '<div class="sum-done"><b>All shown changes are reviewed.</b>' +
+      (pending ? '<span>' + pl(pending, 'hidden change') + (pending === 1 ? ' uses' : ' use') + ' the ' + (st.pendNew ? 'revised' : 'original') + ' wording.</span>' : '') +
+      '<button class="btn sm primary" data-act="final">Open the final text</button><button class="btn sm" data-act="copyfinal">' + icon('copy') + 'Copy it</button></div>' : '';
 }
 const PRESETS = [
   ['all', 'All', 'Every change, including quotes and spacing'],
@@ -4387,15 +4502,33 @@ function firstEl(id, revised) {
   const mark = '.h0[data-h="' + id + '"]';
   return (revised && docEl.querySelector('.cell.b ' + mark)) || docEl.querySelector(mark) || docEl.querySelector('[data-h="' + id + '"]');
 }
+// Keep the focused control in place. Replacing a row while it takes focus can swallow its click.
+function highlight(id, on) {
+  if (id < 0) return;
+  for (const mark of $$('[data-h="' + id + '"]:not(.mvtag)', docEl)) mark.classList.toggle('cur', on);
+  const row = clist.querySelector('.ci[data-h="' + id + '"]');
+  if (!row) return;
+  row.classList.toggle('cur', on);
+  if (on) row.insertAdjacentHTML('beforeend', repeatHtml(st.M.hunks[id]));
+  else row.querySelector('.repeats')?.remove();
+}
 function select(id, o = {}) {
-  const prev = st.cur; st.cur = id;
-  if (prev !== id) refreshHunk(prev);
-  refreshHunk(id); updateNav();
+  const prev = st.cur, ci = clist.querySelector('.ci[data-h="' + id + '"]');
+  if (prev !== id) {
+    const inList = clist.contains(document.activeElement);
+    st.cur = id;
+    dropToast('prompt');
+    if (id < 0 || st.card.id !== id) hideCard(true);
+    highlight(prev, false); highlight(id, true); updateNav();
+    if (inList && !ci?.contains(document.activeElement)) {
+      if (!ci && sheetOpen()) setSheet(false, true);
+      (ci || sc).focus({ preventScroll: true });
+    }
+  }
   if (id < 0 || S.view === 'final') return;
   const el = firstEl(id, o.revised);
   if (el && o.scroll !== false) el.scrollIntoView({ block: 'center', behavior: !o.instant && smooth() ? 'smooth' : 'auto' });
   if (el && o.flash !== false) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
-  const ci = clist.querySelector('.ci[data-h="' + id + '"]');
   if (ci && o.list !== false) { listPad(); ci.scrollIntoView({ block: 'nearest' }); }
   // with the review panel in view, its highlighted card already shows the details: no floating card over the text
   if (o.card && el && !panelVisible()) { clearTimeout(st.card.tShow); st.card.tShow = setTimeout(() => showCard(id, el, true), o.scroll === false ? 0 : 320); }
@@ -4446,7 +4579,7 @@ function goFlag(delta) {
   select(next, { card: true });
 }
 function reviewDone() {
-  toast('Every shown change is reviewed.', { action: 'Open the final text', key: 'done', until: 'filters', run: () => setView('final') });
+  if (st.vis.length) toast('Every shown change is reviewed.', { action: 'Open the final text', key: 'done', until: 'filters', run: openFinal });
   hideCard(true);
 }
 function nextOpen(id) {
@@ -4461,7 +4594,7 @@ function act(val, advance) {
   if (id < 0) {
     if (!st.vis.length) { toast('No changes are shown.'); return; }
     go(1);
-    toast('Selected change ' + (st.vis.indexOf(st.cur) + 1) + '. Press ' + (val === 'acc' ? 'A' : val === 'rej' ? 'R' : 'U') + ' again to ' + (val === 'acc' ? 'accept' : val === 'rej' ? 'reject' : 'clear') + ' it.');
+    toast('Selected change ' + (st.vis.indexOf(st.cur) + 1) + '. Press ' + (val === 'acc' ? 'A' : val === 'rej' ? 'R' : 'U') + ' again to ' + (val === 'acc' ? 'accept' : val === 'rej' ? 'reject' : 'clear') + ' it.', { key: 'prompt', until: 'filters' });
     return;
   }
   decide([id], val);
@@ -4472,6 +4605,13 @@ function act(val, advance) {
 }
 function bulk(val) {
   if (!st.vis.length) { toast('No changes are shown.', { key: 'undo', until: 'filters' }); return; }
+  let changes = 0, reversed = 0;
+  for (const id of st.vis) if (st.dec.get(id) !== val) {
+    changes++;
+    if (st.dec.has(id)) reversed++;
+  }
+  if (reversed && !window.confirm((val === 'acc' ? 'Accept ' : 'Reject ') + pl(changes, 'shown change') +
+    ', including ' + reversed.toLocaleString() + (val === 'acc' ? ' you rejected?' : ' you accepted?'))) return;
   const step = decide(st.vis, val, false);
   const msg = step ? (val === 'acc' ? 'Accepted ' : 'Rejected ') + pl(step.ids.length, 'shown change') + '.'
     : 'All shown changes are already ' + (val === 'acc' ? 'accepted.' : 'rejected.');
@@ -4486,6 +4626,7 @@ function clearDecisions() {
 }
 // Only an individual choice can start an offer. A group is still a group when just one decision changes.
 function decide(ids, val, single = ids.length === 1) {
+  dropToast('prompt');
   ids = ids.filter(id => (st.dec.get(id) || null) !== val);
   if (!ids.length) return;
   const before = ids.map(id => st.dec.get(id) || null);
@@ -4528,6 +4669,8 @@ function followGroup(step, back = false) {
   select(dest, { card: true });
 }
 function afterDecide(ids) {
+  if (st.screen !== 'results') return;
+  dropToast('prompt');
   // Inline, the edits in moved text are drawn at the place its move keeps, so deciding a move draws the text again
   // (and keeps a card that was pinned open).
   if (S.view === 'final' || ids.length > 150 || (S.view === 'inline' && ids.some(id => st.M.hunks[id].kind === 'move'))) {
@@ -4544,29 +4687,35 @@ function afterDecide(ids) {
   if (!card.hidden) fillCard(st.card.id);
 }
 function undo(texts) {
-  const u = st.undo.pop(); if (!u) { toast('Nothing to undo.'); return; }
+  const u = texts ? st.undo.shift() : st.undo.pop(); if (!u) { toast('Nothing to undo.'); return; }
   // a fresh start: the state before it comes back, and the state after it waits to be redone. (texts, by side: what a box
   // held before its own undo put back the texts of the state before, which stay as they are: see boxEdit. That undo shows
-  // itself, so then the message is only for decisions that come back. A step that puts settings back keeps the ones it
+  // itself, so then the message is only for decisions. A step that puts settings back keeps the ones it
   // leaves, with their comparison, for Ctrl+Y to put back in turn.)
   if (u.state) {
     const now = Object.assign(snapshot(), texts, u.state.opt ? { opt: engineOpts(), M: st.M } : {}), n = u.state.dec.size;
-    // A start put another text in the boxes of its sides, and only those go back: the other keeps what was typed there
-    // since. Where decisions are on either side of the step, though, both texts go back exactly as they were, so that each
-    // decision is on the very change it was made on, never on one only like it (Ctrl+Y brings back what was typed).
-    const sides = withDecisions(u.state) || withDecisions(now) ? 'ab' : u.sides;
-    dropToast('text'); putState(Object.assign({}, u.state, { redo: [{ state: now, sides }] }), sides, !!texts);
-    if (n || !texts) toast('Undone.' + (n ? ' ' + yourDec(n, 'back') : ''), { key: 'undo' });
+    dropToast('text'); putState(u, now, 'redo', !!texts);
+    if (u.paired && !texts) undoToast('Undone. Undo once more to restore the previous review.', st.undo[st.undo.length - 1]);
+    else if (n || !texts || now.dec.size) toast('Undone.' + historyNote(now.dec.size, n), { key: 'undo' });
     return;
   }
   u.ids.forEach((id, i) => u.before[i] ? st.dec.set(id, u.before[i]) : st.dec.delete(id));
   st.redo.push(u); afterDecide(u.ids); followGroup(u, true); toast('Undone.', { key: 'undo' });
 }
-function redo() {
-  const u = st.redo.pop(); if (!u) { toast('Nothing to redo.'); return; }
+function redo(texts, nativeStep) {
+  const u = nativeStep && nativeStep !== st.redo[st.redo.length - 1] ? nativeStep : st.redo.pop();
+  if (!u) { toast('Nothing to redo.'); return; }
   if (u.state) {
-    const now = Object.assign(snapshot(), u.state.opt ? { opt: engineOpts(), M: st.M } : {}), sides = withDecisions(u.state) || withDecisions(now) ? 'ab' : u.sides; // (see undo)
-    putState(Object.assign({}, u.state, { undo: [{ state: now, sides }] }), sides); toast('Redone.' + (now.dec.size ? ' ' + yourDec(now.dec.size, 'cleared') : ''), { key: 'undo' }); return; }
+    const now = Object.assign(snapshot(), texts, u.state.opt ? { opt: engineOpts(), M: st.M } : {});
+    dropToast('undo'); dropToast('text');
+    putState(u, now, 'undo', !!texts);
+    if (!texts || u.state.dec.size || st.undo.length > 1) toast('Redone.' + historyNote(now.dec.size, u.state.dec.size), { key: 'undo' });
+    else if (now.dec.size) {
+      const side = Object.keys(texts)[0], what = u.state[side].trim() ? 'Replaced' : 'Cleared';
+      replaced(now, what + ' the ' + (side === 'a' ? 'original' : 'revised text') + '.', side, st.undo[0]);
+    }
+    return;
+  }
   u.ids.forEach(id => u.after ? st.dec.set(id, u.after) : st.dec.delete(id));
   st.undo.push(u); afterDecide(u.ids); followGroup(u); toast('Redone.', { key: 'undo' });
 }
@@ -4588,6 +4737,7 @@ function restoreAnchor(a) {
 }
 function setView(v) {
   if (S.view === v) return;
+  dropToast('prompt');
   const anchor = topAnchor();
   if (v !== 'final') st.lastDoc = v;
   S.view = v; save();
@@ -4595,6 +4745,7 @@ function setView(v) {
   renderDoc();
   requestAnimationFrame(() => restoreAnchor(anchor));
 }
+function openFinal() { setView('final'); if (sheetOpen()) setSheet(false); }
 
 /* ---------- hover card ---------- */
 function hunkTarget(node, withHidden) {
@@ -4608,6 +4759,7 @@ function hunkTarget(node, withHidden) {
 }
 function fillCard(id) {
   const M = st.M, h = M.hunks[id]; if (!h) return;
+  card.classList.toggle('nokeys', st.cur >= 0 && st.cur !== id);
   const d = st.dec.get(id), i = st.vis.indexOf(id), kind = kindOf(h);
   card.innerHTML =
     '<div class="hc-head"><span class="tdot t-' + h.tier + '"></span><span class="hc-cat">' + esc(headOf(h)) + '</span>' + (kind ? '<span class="hc-sub">' + esc(kind) + '</span>' : '') + '<span class="hc-idx">' + (i >= 0 ? (i + 1) + ' of ' + st.vis.length : 'hidden by filters') + '</span></div>' +
@@ -4635,6 +4787,7 @@ function placeCard(anchor, evt) {
   card.style.left = left + 'px'; card.style.top = top + 'px';
 }
 function showCard(id, anchor, pinned, evt) {
+  if (st.screen !== 'results' || sheetOpen() || st.modal) return;
   clearTimeout(st.card.tHide); clearTimeout(st.card.tShow); // a pending hover must not replace the card a click just pinned
   st.card.id = id; st.card.anchor = anchor; st.card.pinned = !!pinned; st.card.evt = evt ? { clientX: evt.clientX, clientY: evt.clientY } : null;
   fillCard(id); card.hidden = false; card.scrollTop = 0; placeCard(anchor, st.card.evt);
@@ -4642,7 +4795,9 @@ function showCard(id, anchor, pinned, evt) {
 function hideCard(force) {
   clearTimeout(st.card.tShow);
   if (!force && st.card.pinned) return;
+  const id = st.card.id;
   card.hidden = true; st.card.id = -1; st.card.pinned = false; st.card.anchor = null;
+  if (id >= 0 && st.cur === id && !st.visSet.has(id)) select(-1);
 }
 // "Go to the other end" of a move: from whichever end you're at
 function jumpMove(id, from) {
@@ -4654,7 +4809,10 @@ function jumpMove(id, from) {
   const other = tags.find(t => t !== here && Math.abs(y(t) - y(here)) > 4) || tags.find(t => t !== here);
   if (!other) return;
   hideCard(true);
-  const prev = st.cur; st.cur = id; if (prev !== id) refreshHunk(prev); refreshHunk(id); updateNav();
+  // Neither end of a filtered move is a visible navigation target once its card closes.
+  if (!st.visSet.has(id)) { toast('Show all changes to see both ends of this move.', { key: 'goto', until: 'filters' }); return; }
+  if (sheetOpen()) setSheet(false);
+  select(id, { scroll: false, flash: false });
   other.scrollIntoView({ block: 'center', behavior: smooth() ? 'smooth' : 'auto' });
   const h = other.closest('.h'); if (h) { h.classList.remove('flash'); void h.offsetWidth; h.classList.add('flash'); }
 }
@@ -5001,22 +5159,24 @@ function htmlToText(html) {
   walk(doc.body || doc.documentElement);
   return out.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
-async function loadFile(side, file) {
-  try {
-    const { text, enc } = await readFile(file);
-    setTexts({ [side]: text }, { [side]: file.name }, 'Loaded ' + file.name + (enc && enc !== 'utf-8' ? ' (read as ' + ENC_NAME[enc] + ')' : '') + (text.trim() ? '' : '. It contains no text.'));
-    return true;
-  } catch (e) { toast(e.message || 'Could not read that file.', { error: true }); return false; }
+async function loadFile(side, file, compare = false, current = beginRead(side)) {
+  let result;
+  try { result = await readFile(file); }
+  catch (e) { if (current()) toast(e.message || 'Could not read that file.', { error: true }); return; }
+  if (!current()) return;
+  const { text, enc } = result;
+  setTexts({ [side]: text }, { [side]: file.name }, 'Loaded ' + file.name + (enc && enc !== 'utf-8' ? ' (read as ' + ENC_NAME[enc] + ')' : '') + (text.trim() ? '' : '. It contains no text.'), '', compare);
 }
 async function loadTwo(files) {
   if (files.length > 2) { toast('Diffy compares two texts. Drop one or two files at a time.'); return; }
+  const current = beginRead('ab');
   const same = files[0].lastModified === files[1].lastModified;
   const [f1, f2] = same ? files : files.slice().sort((p, q) => p.lastModified - q.lastModified);
-  try {
-    const [x, y] = await Promise.all([readFile(f1), readFile(f2)]);
-    setTexts({ a: x.text, b: y.text }, { a: f1.name, b: f2.name }, same ? 'First file → Original, second → Revised' : 'Older file → Original, newer → Revised');
-    compareNow();
-  } catch (e) { toast(e.message || 'Could not read those files.', { error: true }); }
+  let pair;
+  try { pair = await Promise.all([readFile(f1), readFile(f2)]); }
+  catch (e) { if (current()) toast(e.message || 'Could not read those files.', { error: true }); return; }
+  if (!current()) return;
+  setTexts({ a: pair[0].text, b: pair[1].text }, { a: f1.name, b: f2.name }, same ? 'First file → Original, second → Revised' : 'Older file → Original, newer → Revised', '', true);
 }
 const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
 
@@ -5067,11 +5227,11 @@ function openMenu(anchor, items) {
   m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px';
   const above = r.top - m.offsetHeight - 6; // above its button when there's room (the panel's foot), below it otherwise (the toolbar)
   m.style.top = (above >= 8 ? above : Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8))) + 'px';
-  m.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const it = items[+b.dataset.i]; closeMenu(); it[3](); });
+  m.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const it = items[+b.dataset.i]; closeMenu(true); it[3](); });
   m.addEventListener('keydown', e => {
     const bs = $$('button', m), i = bs.indexOf(document.activeElement);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus(); }
-    else if (e.key === 'Tab') closeMenu();
+    else if (e.key === 'Tab') { e.preventDefault(); closeMenu(true); }
   });
   st.menu = m; st.menuAnchor = anchor; anchor.setAttribute('aria-expanded', 'true');
   const f = m.querySelector('button'); if (f) f.focus();
@@ -5096,6 +5256,7 @@ function exportMenu(anchor) {
 const focusables = r => $$('button,input,select,textarea,summary,a[href],[tabindex]:not([tabindex="-1"])', r).filter(x => !x.disabled && x.offsetParent !== null);
 function openModal(html, mount) {
   dropToast('twins');
+  hideCard(true);
   closeModal();
   const opener = document.activeElement;
   const s = document.createElement('div'); s.className = 'scrim';
@@ -5232,10 +5393,20 @@ function openPriv() {
 }
 function setSheet(open, quiet) {
   const r = $('#results'), was = r.classList.contains('panel-open');
+  if (open && !was) {
+    const f = document.activeElement;
+    st.sheetOpener = f === document.body || card.contains(f) || st.menu?.contains(f) ? sc : f;
+    hideCard(true); closeMenu(); closePriv();
+  }
   r.classList.toggle('panel-open', open);
+  $('.docpane').inert = open;
   updatePanelBtn();
-  if (open && !was) { st.sheetOpener = document.activeElement; if (!quiet) $('#panelClose').focus({ preventScroll: true }); }
-  else if (!open && was && !quiet && st.sheetOpener && st.sheetOpener.isConnected) st.sheetOpener.focus({ preventScroll: true });
+  if (open && !was) $('#panelClose').focus({ preventScroll: true });
+  else if (!open && was) {
+    closeMenu();
+    if (!quiet) (st.sheetOpener?.isConnected && st.sheetOpener.getClientRects().length ? st.sheetOpener : $('#panelBtn')).focus({ preventScroll: true });
+    st.sheetOpener = null;
+  }
 }
 function togglePanel() {
   if (narrow()) setSheet(!sheetOpen());
@@ -5258,11 +5429,10 @@ function loadExample(now) {
 function wire() {
   // A longer offer can wrap onto several lines. Keep the current item in reach when it appears on the sheet.
   if (window.ResizeObserver) {
-    const notes = $('#toasts'), pane = $('#pChanges');
+    const notes = $('#toasts'), panel = $('#panel');
     new ResizeObserver(() => {
-      if (!$('[data-key="twins"]', notes)) return;
-      pane.style.setProperty('--notes-h', notes.offsetHeight + 'px');
-      if (!narrow() || !sheetOpen()) return;
+      panel.style.setProperty('--notes-h', notes.offsetHeight + 'px');
+      if (!sheetOpen() || !$('[data-key="twins"]', notes)) return;
       const ci = $('.ci:focus-within', clist) || $('.ci.cur', clist);
       if (ci) { listPad(); ci.scrollIntoView({ block: 'nearest' }); }
     }).observe(notes);
@@ -5280,15 +5450,25 @@ function wire() {
     const side = cardEl.dataset.side, area = side === 'a' ? ta : tb, label = side === 'a' ? 'original' : 'revised text';
     cardEl.addEventListener('click', e => {
       const b = e.target.closest('[data-act]'); if (!b) return;
-      if (b.dataset.act === 'open') { const f = $('#fileIn'); f.dataset.side = side; f.value = ''; f.click(); }
+      if (b.dataset.act === 'open') { const f = $('#fileIn'); f.dataset.side = side; f.currentRead = beginRead(side); f.value = ''; f.click(); }
       else if (b.dataset.act === 'clear') { setTexts({ [side]: '' }, {}, 'Cleared the ' + label + '.'); area.focus(); }
       else if (b.dataset.act === 'paste') {
         if (!navigator.clipboard || !navigator.clipboard.readText) { toast('Clipboard reading isn’t available here. Click the box and press ' + (isMac ? '⌘' : 'Ctrl') + '+V.'); area.focus(); return; }
-        navigator.clipboard.readText().then(t => setTexts({ [side]: t }, {}, 'Pasted ' + pl(E.countWords(t, engineOpts()), 'word') + '.')).catch(() => { toast('Clipboard access was blocked. Click the box and press ' + (isMac ? '⌘' : 'Ctrl') + '+V.'); area.focus(); });
+        const current = beginRead(side);
+        navigator.clipboard.readText().then(t => {
+          if (current()) setTexts({ [side]: t }, {}, 'Pasted ' + pl(E.countWords(t, engineOpts()), 'word') + '.');
+        }, () => {
+          if (!current()) return;
+          toast('Clipboard access was blocked. Click the box and press ' + (isMac ? '⌘' : 'Ctrl') + '+V.'); area.focus();
+        });
       }
     });
   }
-  $('#fileIn').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadFile(e.target.dataset.side || 'a', f); });
+  $('#fileIn').addEventListener('change', e => {
+    const input = e.target, f = input.files[0], current = input.currentRead;
+    input.currentRead = undefined;
+    if (f && (!current || current())) loadFile(input.dataset.side || 'a', f, false, current);
+  });
   // Dropping files anywhere. While they are dragged, the window shows two halves, one for each draft, and lights the
   // one under the pointer: that is where a single file goes. (One message for the whole window once said "revised"
   // even when the file was about to land in the original.) Two files are compared wherever they are dropped.
@@ -5311,8 +5491,7 @@ function wire() {
     const files = Array.from(e.dataTransfer.files);
     if (files.length >= 2) { loadTwo(files); return; }
     if (!files[0]) return;
-    const side = dropSide(e);
-    loadFile(side, files[0]).then(ok => { if (ok && ta.value.trim() && tb.value.trim()) compareNow(); });
+    loadFile(dropSide(e), files[0], true);
   });
   // Ctrl+V with no box focused fills the next empty one; once both are in, compare straight away
   document.addEventListener('paste', e => {
@@ -5345,9 +5524,12 @@ function wire() {
     // side by side, each column is one draft and is copied as it reads (dropping the "other" version there once left
     // holes where the changed words were); inline, one version of each change is kept
     if (S.view !== 'split') {
-      // (the two versions are told apart by their marks, d and i: a change the filters hide has no del or ins)
-      if (host && !box.querySelector('[data-h]')) for (const x of $$(keep(+host.dataset.h) ? '.d' : '.i', box)) x.remove();
-      for (const h of $$('[data-h]', box)) for (const x of $$(keep(+h.dataset.h) ? '.d' : '.i', h)) x.remove();
+      // A moved paragraph can contain separately decided edits. Each piece belongs only to its
+      // nearest change. A selection starting within a change may leave that wrapper outside the copy.
+      for (const x of $$('.d,.i', box)) {
+        const h = x.closest('[data-h]') || host;
+        if (h && x.classList.contains(keep(+h.dataset.h) ? 'd' : 'i')) x.remove();
+      }
     }
     // (a hidden character's badge holds the character, which stays: the move tags and the marks for spacing and
     // paragraph breaks are no text)
@@ -5372,7 +5554,7 @@ function wire() {
   $('#helpBtn').addEventListener('click', openHelp);
   $('#privBtn').addEventListener('click', e => { e.stopPropagation(); togglePriv(); });
   $('#viewSeg').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
-  $('#pendSeg').addEventListener('click', e => { const b = e.target.closest('[data-pend]'); if (!b) return; st.pendNew = b.dataset.pend === 'new'; renderDoc(); });
+  $('#pendSeg').addEventListener('click', e => { const b = e.target.closest('[data-pend]'); if (!b) return; st.pendNew = b.dataset.pend === 'new'; renderSummary(); renderDoc(); });
   $('#copyFinal').addEventListener('click', () => copy(finalText()));
   $('#dlFinal').addEventListener('click', () => download(baseName() + '-final' + textExt(), finalText()));
   $('#prevBtn').addEventListener('click', () => go(-1));
@@ -5382,6 +5564,7 @@ function wire() {
   $('#sheetScrim').addEventListener('click', () => setSheet(false));
   $('#accAll').addEventListener('click', () => bulk('acc'));
   $('#rejAll').addEventListener('click', () => bulk('rej'));
+  $('#clearDec').addEventListener('click', clearDecisions);
   // the same export menu opens from the toolbar above the text and from the foot of the review panel
   for (const b of $$('[data-export]')) b.addEventListener('click', e => { e.stopPropagation(); const again = st.menu && st.menuAnchor === b; closeMenu(); if (!again) exportMenu(b); });
   const selectTab = b => {
@@ -5392,12 +5575,11 @@ function wire() {
   };
   $('#ptabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) selectTab(b); });
   $('#ptabs').addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const bs = $$('#ptabs button'), b = bs[(bs.indexOf(document.activeElement) + 1) % 2]; selectTab(b); b.focus(); e.preventDefault(); });
-  // panel-wide buttons: show all, clear decisions, open/copy the final text
+  // panel-wide buttons: show all, open/copy the final text
   $('#panel').addEventListener('click', e => {
     if (e.target.closest('[data-showall]')) { setPreset('all'); return; }
-    const b = e.target.closest('#summary [data-act], #sumExtra [data-act]'); if (!b) return;
-    if (b.dataset.act === 'cleardec') clearDecisions();
-    else if (b.dataset.act === 'final') { setView('final'); if (narrow()) setSheet(false); }
+    const b = e.target.closest('#sumExtra [data-act]'); if (!b) return;
+    if (b.dataset.act === 'final') openFinal();
     else if (b.dataset.act === 'copyfinal') copy(finalText());
   });
   docEl.addEventListener('click', e => { if (e.target.closest('[data-showall]')) setPreset('all'); }, true);
@@ -5415,14 +5597,20 @@ function wire() {
       save(); applyFilters();
     }
   });
+  clist.addEventListener('focusin', e => {
+    const it = e.target.closest('.ci');
+    // A pointer click selects on release, so adding or removing a Next button can't move its target.
+    if (it && +it.dataset.h !== st.cur && e.target.matches(':focus-visible')) select(+it.dataset.h, { flash: false, instant: true });
+  });
   clist.addEventListener('click', e => {
     if (e.target.closest('#moreList')) { st.listLimit = Infinity; renderList(); return; }
     const it = e.target.closest('.ci'); if (!it) return;
     const id = +it.dataset.h, b = e.target.closest('[data-act]');
     if (b && b.dataset.act === 'nextTwin') { jumpTwin(id, false); return; }
-    if (b && b.dataset.act === 'goto') { if (S.view === 'final') setView(st.lastDoc); requestAnimationFrame(() => jumpMove(id, null)); return; }
-    if (b) { const v = b.dataset.act; decide([id], st.dec.get(id) === v ? null : v); return; }
-    if (S.view === 'final') { setView(st.lastDoc); requestAnimationFrame(() => select(id, { card: true })); return; }
+    if (b && b.dataset.act === 'goto') { if (S.view === 'final') setView(st.lastDoc); jumpMove(id, null); return; }
+    if (b) { const v = b.dataset.act; select(id, { flash: false, scroll: false }); decide([id], st.dec.get(id) === v ? null : v); return; }
+    if (S.view === 'final') setView(st.lastDoc);
+    if (sheetOpen() && matchMedia('(max-width:560px)').matches) setSheet(false);
     select(id, { card: true });
   });
   // a card can be reached with Tab: Enter or Space selects it, like a click
@@ -5466,6 +5654,7 @@ function wire() {
     const id = st.card.id, v = b.dataset.act;
     if (v === 'nextTwin') { jumpTwin(id, true); return; }
     if (v === 'goto') { jumpMove(id, st.card.anchor); return; }
+    select(id, { scroll: false, flash: false });
     decide([id], st.dec.get(id) === v ? null : v);
     st.card.pinned = true;
   });
@@ -5489,7 +5678,10 @@ function wire() {
     if (!card.hidden && st.card.pinned && !card.contains(e.target) && !docEl.contains(e.target) && !clist.contains(e.target)) hideCard(true);
   });
   let rz = 0;
-  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { hideCard(true); buildMinimap(); if (st.M) updatePanelBtn(); }, 150); });
+  window.addEventListener('resize', () => {
+    if (sheetOpen() && !narrow()) setSheet(false, true);
+    clearTimeout(rz); rz = setTimeout(() => { hideCard(true); buildMinimap(); if (st.M) updatePanelBtn(); }, 150);
+  });
   window.addEventListener('beforeunload', e => { if (S.warnClose && (ta.value.trim() || tb.value.trim())) { e.preventDefault(); e.returnValue = ''; } });
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'system') applyTheme(); });
 
@@ -5498,7 +5690,7 @@ function wire() {
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') {
       if (st.modal) closeModal(); else if (st.menu) closeMenu(true); else if (st.priv) closePriv();
-      else if (tg === $('#toasts [data-key="twins"] button')) { dropToast('twins'); sc.focus({ preventScroll: true }); }
+      else if (tg === $('#toasts [data-key="twins"] button')) { dropToast('twins'); (sheetOpen() ? $('#panelClose') : sc).focus({ preventScroll: true }); }
       else if (st.screen === 'results' && narrow() && sheetOpen()) setSheet(false);
       else if (!card.hidden) hideCard(true); else if (st.cur >= 0) select(-1);
       return;
@@ -5514,6 +5706,14 @@ function wire() {
     if (!S.keys && !mod && e.key.length === 1) return; // the one-key shortcuts are switched off in Settings
     if (st.screen !== 'results') { if (e.key === '?') { openHelp(); e.preventDefault(); } return; }
     if (mod || e.altKey) return;
+    // The sheet covers the document. Keep its own Export and the buttons in live messages in the loop.
+    if (e.key === 'Tab' && sheetOpen() && !e.defaultPrevented) {
+      const first = $('#panelClose'), last = $$('#toasts button').pop() || $('#exportBtn');
+      if (tg === (e.shiftKey ? first : last) || (!$('#panel').contains(tg) && !$('#toasts').contains(tg))) {
+        e.preventDefault(); (e.shiftKey ? last : first).focus();
+      }
+      return;
+    }
     // From the document, reach the offer without tabbing through the entire review list. Enter still needs
     // a deliberate press, and the letter keys work as usual if the reader ignores the offer.
     if (e.key === 'Tab' && !e.shiftKey && (tg === sc || tg === document.body)) {

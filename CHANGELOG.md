@@ -2,6 +2,17 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.2.1
+
+- **Opening a file while comparing.** If you pressed Compare before a file finished opening, a button for an old change could accept or reject a different one in the new text. Diffy now refreshes the whole review together. A slow file or paste can no longer replace a newer edit in the same box. When two files finish opening together, you can still see how many decisions were cleared and undo each replacement in turn.
+- **Reviewing by keyboard.** Tab to a change or click one of its buttons and A, R and U act on that change. The focus follows you as you move through the list. A floating card only shows shortcuts that work on it. Tab from the text still takes you to a group offer when there is one. Clear decisions comes later in the tab order.
+- **Hidden changes.** Inline now shows the wording Final will use for changes hidden by filters. When you finish reviewing the visible changes, Diffy tells you how many hidden changes still use the original or revised wording. Closing a hidden change’s card also clears its selection, including when you press G on a hidden move.
+- **Copying from Inline.** If you kept a paragraph in its old position but accepted an edit inside it, copying the paragraph could leave out the edited words. Copy now keeps your wording whichever position you chose.
+- **Starting another comparison.** Replace a draft and Compare opens in your last marked view, Inline or Side by side. Undecided changes start with the revised wording again. Undo and Redo bring back each draft’s choice, including when you use them in a text box. Typing within a draft keeps it.
+- **Accept shown and Reject shown** ask before reversing an earlier decision and tell you how many decisions would change. This also applies to Shift+A and Shift+R.
+- **Small screens.** In a short window you can scroll the whole Review panel to reach the last change and the buttons below it. Opening Review puts away the floating card and keeps Tab on visible controls. Tap a row on a phone to see it in the text.
+- **Review messages** disappear when they no longer apply, so you won’t be asked to press a key again after moving on or offered a finished review after returning to Edit.
+
 ## 1.2.0
 
 **Decide identical changes together.** If “Smith” became “Jones” in 30 places, click one to see how many more are still undecided. Choose **Next** to read another in context. Accept or reject one and Diffy offers to do the same for the other 29. It leaves earlier decisions alone. One Undo takes back the group and keeps your first choice.
