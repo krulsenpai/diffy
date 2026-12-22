@@ -15,8 +15,9 @@ if (start < 0 || ui < 0) throw new Error('diffy.html: the engine was not found')
 const engine = script.slice(start, script.lastIndexOf('/*', ui)) + '\nreturn Engine;';
 export const Engine = new Function(engine)();
 // Another engine made from the same code, sharing nothing with Engine: what an engine keeps from one call to the next
-// (the reading of the text it counted last) stays its own.
-export const newEngine = () => new Function(engine)();
+// (the reading of the text it counted last) stays its own. edit: a change to that code first, for a test that needs an
+// engine to do something the long way round.
+export const newEngine = (edit = code => code) => new Function(edit(engine))();
 
 // The Word and LibreOffice readers are in the script's second part and ask the browser for an XML reader. A small one
 // stands in for it here: elements, attributes, namespaces and text, which is all the readers use. (A LibreOffice file
@@ -112,7 +113,7 @@ export function random(seed) {
 // The button "Try an example" (loadExample) and the line beside Compare (updateLive, as liveLine: what it shows is in
 // live.innerHTML) are cut out with them, and so is what a box does with an edit once it is made (boxInput, the page's
 // own input listener: its textChanged only counts the edit here, and leaves the comparing to the test).
-const DECISION_PARTS = ['pl', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'historyNote', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'incoming', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'boxInput', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'TIER_CATS', 'presetHidden', 'computeVis', 'pendingTwins', 'nextTwin', 'dropToast', 'reviewDone', 'nextOpen', 'act', 'bulk', 'clearDecisions', 'decide', 'offerTwins', 'followGroup', 'undoToast', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
+const DECISION_PARTS = ['pl', 'boxOf', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'historyNote', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'incoming', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'boxInput', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'TIER_CATS', 'presetHidden', 'computeVis', 'pendingTwins', 'nextTwin', 'dropToast', 'reviewDone', 'nextOpen', 'act', 'bulk', 'clearDecisions', 'decide', 'offerTwins', 'followGroup', 'undoToast', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
 const CALLED = ['ensureModel', 'presetHidden', 'computeVis', 'pendingTwins', 'nextTwin', 'act', 'bulk', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'boxInput', 'noteEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);

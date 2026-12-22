@@ -315,7 +315,39 @@ test('a comparison made after counting the words comes out exactly as one made w
   }
 });
 
+test('words of plain letters are read the short way exactly as the full rules read them', () => {
+  // Most words of a text are plain letters with a space after them, and those are read without the long pattern that
+  // knows web addresses, emails and emoji. The reference is an engine whose short way is closed.
+  const short = 'if (j > i && endsWord(s, j))';
+  const full = newEngine(code => { assert.ok(code.includes(short), 'the short way, where this test closes it'); return code.replace(short, 'if (false)'); });
+  const PIECES = ['word', 'Word', 'a', 'I', 'http', 'https', 'don', 't', 'x.org', ' ', ' ', ' ', '  ', '\n', '\n\n', '\t', '.', '.', ',', ';', ':', '://', '!', '?', '@', '-', '_', '+', '/', "'", '’', '"',
+    '(', ')', '[', ']', '<b>', '*', '**', '`', '|', '#', '1', '20', 'é', 'ß', '°C', '¹', '…', '漢字', '👍', chr(0xAD), chr(0x200B), chr(0xA0), chr(0x2028), chr(0xFEFF)];
+  const rnd = random(2612);
+  for (let run = 0; run < 4000; run++) {
+    const text = Array.from({ length: 1 + Math.floor(rnd() * 14) }, () => rnd.pick(PIECES)).join(''), opt = { markdown: rnd() < 0.7 };
+    assert.deepEqual(E._t.parseDoc(text, opt), full._t.parseDoc(text, opt), JSON.stringify(text) + ', with ' + JSON.stringify(opt));
+  }
+});
+
 /* ---------- rendering ---------- */
+test('each view comes in pieces, one element each, and is those pieces in a box', () => {
+  // the page draws a piece again only when it changed, so a piece must never be two elements, or half of one
+  const rnd = random(515);
+  for (let run = 0; run < 400; run++) {
+    const { a, b, opt } = randomPair(rnd), M = E.compare(a, b, opt), pick = M.hunks.map(() => rnd.pick(['acc', 'rej', undefined])), hid = M.hunks.map(() => rnd() < 0.3);
+    const o = { markup: rnd() < 0.5, dec: h => pick[h.id], cls: h => pick[h.id] ? ' ' + pick[h.id] : '', hidden: h => hid[h.id] };
+    const inline = E.unifiedParts(M, o), split = E.splitParts(M, o);
+    assert.equal(E.renderUnified(M, o), '<div class="uni">' + inline.join('') + '</div>');
+    assert.equal(E.renderSplit(M, o), '<div class="split">' + split.join('') + '</div>');
+    for (const [name, pieces] of [['p', inline], ['div', split]]) for (const piece of pieces) {
+      let depth = 0; const ends = [];
+      for (const m of piece.matchAll(/<(\/?)(\w+)[^>]*>/g)) { depth += m[1] ? -1 : 1; if (!depth) ends.push(m.index + m[0].length); }
+      assert.ok(piece.startsWith('<' + name + ' '), piece);
+      assert.deepEqual(ends, [piece.length], 'one element, closed at its end: ' + piece);
+    }
+  }
+});
+
 test('a phrase that was added or removed is marked in one piece, not word by word', () => {
   const added = E.renderUnified(E.compare('The cat sat.\n', 'The cat quietly and calmly sat.\n', {}), {});
   assert.match(added, /<ins class="i">quietly and calmly<\/ins>/);

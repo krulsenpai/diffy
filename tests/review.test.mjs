@@ -2,11 +2,11 @@
 // The tests can finish reads and timers in a chosen order, without a browser or a clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Engine, html, script } from './diffy.mjs';
+import { Engine, html, script, random } from './diffy.mjs';
 
 const ui = script.slice(script.indexOf("'use strict';", script.indexOf('DIFFY UI')), script.indexOf('/* ---------- boot'));
 const start = new Function('Engine', 'document', 'window', 'navigator', 'history', 'setTimeout', 'clearTimeout',
-  'const location = {}, localStorage = {}, innerHeight = 720, innerWidth = 1280, matchMedia = q => ({ matches: window.narrow && q.includes("max-width"), addEventListener() {} }), requestAnimationFrame = () => {}, getSelection = () => window.getSelection();\n' +
+  'const location = {}, localStorage = {}, innerHeight = 720, innerWidth = 1280, matchMedia = q => ({ matches: window.narrow && q.includes("max-width"), addEventListener() {} }), requestAnimationFrame = fn => { window.frames.push(fn); }, getComputedStyle = el => ({ position: "sticky", ...el.computed }), getSelection = () => window.getSelection();\n' +
   ui + '\nwire(); return { st, S, setTexts, compareNow, showCompose, finalText, decide, undo, redo, loadFile, loadTwo, setView, setPreset, onSetting, select, showCard, bulk };');
 function page() {
   const timers = new Set(), nodes = new Map();
@@ -31,12 +31,13 @@ function page() {
   document.activeElement = document.body;
   get('#cardA').dataset.side = 'a'; get('#cardB').dataset.side = 'b';
   const window = element(), navigator = { clipboard: {} };
-  window.confirm = () => true;
+  window.confirm = () => true; window.frames = []; // (what waits for the next frame: run by frame(), and only there)
   const app = start(Engine, document, window, navigator, { pushState() {} }, (fn, ms) => {
     const job = { fn, ms }; timers.add(job); return job;
   }, job => timers.delete(job));
   const tick = ms => { for (const t of [...timers]) if (t.ms === ms && timers.delete(t)) t.fn(); };
-  return { ...app, get, document, window, navigator, tick };
+  const frame = () => { for (const fn of window.frames.splice(0)) fn(); };
+  return { ...app, get, document, window, navigator, tick, frame };
 }
 const notes = p => p.get('#toasts').children.map(t => t.firstChild.textContent);
 const tool = act => ({ target: { closest: () => ({ dataset: { act } }) } });
@@ -523,6 +524,245 @@ test('the Review sheet cancels pinned and pending cards, wraps Tab and returns f
   p.get('#doc').querySelector = () => mark;
   key(p, 'j'); key(p, 'l'); key(p, 'Escape'); p.tick(320);
   assert.equal(p.get('#hcard').hidden, true);
+});
+
+// The compared text as a page has it: pieces that are taken out and put in, and marks whose classes really change.
+function realText(p) {
+  const doc = p.get('#doc'), box = { className: '', children: [] }; let head = '';
+  // (as in a page, a piece that is put in leaves the list it was in: the template's, which is a live one)
+  // (a paragraph is taller by a line for each removal it shows)
+  const high = x => 40 + 20 * (x.html.match(/<del/g) || []).length;
+  const piece = html => ({ html, replaceWith(x) { x.from?.splice(x.from.indexOf(x), 1); box.children[box.children.indexOf(this)] = x; }, getBoundingClientRect() { let top = -(p.get('#dscroll').scrollTop || 0); for (const x of box.children) { if (x === this) break; top += high(x); } return { top, bottom: top + high(this), height: high(this) }; } });
+  const pieces = html => (html.match(/<p [\s\S]*?<\/p>/g) || []).map(piece);
+  Object.defineProperty(doc, 'innerHTML', { get: () => head + '<div class="' + box.className + '">' + box.children.map(x => x.html).join('') + '</div>', set(v) {
+    const m = /^([\s\S]*?)<div class="(uni|split|final)[\s\S]*$/.exec(v);
+    head = m ? m[1] : v; box.className = m ? m[2] : ''; box.children = pieces(v);
+  } });
+  doc.lastElementChild = box;
+  doc.querySelectorAll = s => {
+    const id = /data-h="(\d+)"/.exec(s)?.[1], tag = new RegExp('(<\\w+(?: dir="auto")? class=")([^"]*)("[^>]*? data-h="' + id + '")', 'g');
+    return id == null ? [] : box.children.flatMap(el => [...el.html.matchAll(tag)].map((_, k) => {
+      const change = fn => { let n = 0; el.html = el.html.replace(tag, (m, a, c, z) => n++ === k ? a + fn(c.split(' ')).join(' ') + z : m); }, now = () => [...el.html.matchAll(tag)][k][2].split(' ');
+      return { classList: { contains: c => now().includes(c), toggle: (c, on) => change(l => l.filter(x => x !== c).concat(on ? c : [])), add() {}, remove() {} }, closest: () => el, getClientRects: () => [] };
+    })).filter(el => !s.includes(':not(.mvtag)') || !el.classList.contains('mvtag'));
+  };
+  const create = p.document.createElement;
+  p.document.createElement = tag => tag === 'template' ? { content: { children: [] }, set innerHTML(v) { const l = this.content.children = pieces(v); for (const x of l) x.from = l; } } : create(tag);
+  return box;
+}
+// (the classes of a mark in one order: in place they are added at the end)
+const sorted = html => html.replace(/ class="([^"]*)"/g, (m, c) => ' class="' + c.split(' ').filter(Boolean).sort().join(' ') + '"');
+
+test('drawing the text again changes only the pieces that read otherwise, and always ends as a full drawing would', () => {
+  const para = i => 'Clause ' + i + ' says that the buyer pays $' + (100 + i) + ' in ' + (i % 2 ? 'colour' : 'cash') + ' on Monday, and that the seller waits.';
+  const a = Array.from({ length: 12 }, (_, i) => para(i)), b = a.map((x, i) => i % 3 === 0 ? x.replace('$1', '$2') : i % 3 === 1 ? x.replace('colour', 'color').replace('cash', 'coins') : x);
+  b.splice(9, 0, ...b.splice(1, 1)); // one paragraph moved down
+  const pages = [page(), page()], box = realText(pages[0]);
+  for (const p of pages) { p.setTexts({ a: a.join('\n\n'), b: b.join('\n\n') }, {}, ''); p.compareNow(); }
+  const [p, full] = pages, rnd = random(31), was = new Map(); let kept = 0;
+  assert.ok(p.st.vis.length > 8);
+  for (let step = 0; step < 400; step++) {
+    const x = rnd(), id = rnd.pick(p.st.M.order), val = rnd.pick(['acc', 'rej', null]), preset = rnd.pick(['all', 'default', 'subst', 'meaning']);
+    for (const q of pages) {
+      if (x < 0.45) q.decide([id], val); else if (x < 0.7) q.select(id); else if (x < 0.85) q.setPreset(preset);
+      else if (x < 0.9) q.bulk('acc'); else if (x < 0.95) q.undo(); else q.redo();
+    }
+    // the other page draws its text from nothing: another view, and back
+    full.setView('split'); full.setView('inline');
+    assert.equal(sorted(p.get('#doc').innerHTML), sorted(full.get('#doc').innerHTML), 'after step ' + step);
+    for (const el of box.children) { if (was.get(el) === step - 1) kept++; was.set(el, step); }
+  }
+  assert.ok(kept > 400 * box.children.length * 0.8, 'most pieces are left alone: ' + kept + ' of ' + 400 * box.children.length);
+});
+
+test('many decisions made one by one and cleared in one go leave no mark behind', () => {
+  // each decision is marked in place, and clearing more than are marked that way draws the text again: a piece that was
+  // drawn undecided, and would be drawn so again, still has to be, for the mark it got in between
+  const a = Array.from({ length: 170 }, (_, i) => 'Item number' + i + ' costs $' + (1000 + i) + ' here.'), p = page();
+  realText(p);
+  p.setTexts({ a: a.join('\n\n'), b: a.map(x => x.replace('$1', '$2')).join('\n\n') }, {}, ''); p.compareNow();
+  const fresh = p.get('#doc').innerHTML, marked = () => (p.get('#doc').innerHTML.match(/class="[^"]*\bacc\b/g) || []).length;
+  for (const id of p.st.vis) p.decide([id], 'acc');
+  assert.equal(marked(), 170);
+  p.get('#clearDec').click();
+  assert.equal(marked(), 0); assert.equal(sorted(p.get('#doc').innerHTML), sorted(fresh));
+});
+
+test('the review list is drawn a part at a time, and as far down as a change that is chosen', () => {
+  const words = Array.from({ length: 450 }, (_, i) => 'Item number' + i + ' costs $' + (1000 + i) + ' here.');
+  const p = page(), list = p.get('#clist'), rows = () => (list.innerHTML.match(/class="ci[ "]/g) || []).length;
+  list.insertAdjacentHTML = (where, html) => { list.innerHTML += html; };
+  p.setTexts({ a: words.join('\n\n'), b: words.map(w => w.replace('$1', '$2')).join('\n\n') }, {}, '');
+  p.compareNow();
+  assert.equal(p.st.vis.length, 450);
+  const first = rows(); assert.ok(first >= 20 && first < 100, 'a screenful at once: ' + first);
+  p.tick(50); const more = rows(); assert.ok(more > first && more < 400);
+  p.select(p.st.vis[more + 30]);
+  assert.ok(rows() > more + 31 && rows() < 400, 'the rows down to the chosen one, and some below it: ' + rows());
+  assert.ok(list.innerHTML.includes('class="ci" data-h="' + p.st.vis[more + 30] + '"') || list.innerHTML.includes('class="ci cur" data-h="' + p.st.vis[more + 30] + '"'));
+  for (let i = 0; i < 20; i++) p.tick(50);
+  assert.equal(rows(), 400); assert.match(list.innerHTML, /id="moreList">Show all 450 changes/);
+  assert.deepEqual([...list.innerHTML.matchAll(/class="ci-num">(\d+)</g)].map(m => +m[1]), Array.from({ length: 400 }, (_, i) => i + 1), 'each once, in order');
+  // "Show all" goes on from where the list ends, instead of starting it over
+  const button = { remove() { list.innerHTML = list.innerHTML.replace(/<div class="empty-list">[\s\S]*$/, ''); } };
+  list.fire('click', { target: { closest: s => s === '#moreList' ? {} : s === '.empty-list' ? button : null } });
+  assert.ok(rows() > 400);
+  for (let i = 0; i < 20; i++) p.tick(50);
+  assert.deepEqual([...list.innerHTML.matchAll(/class="ci-num">(\d+)</g)].map(m => +m[1]), Array.from({ length: 450 }, (_, i) => i + 1));
+  // a list that is drawn anew leaves nothing of the last one behind
+  p.setPreset('subst'); p.setPreset('all'); p.showCompose();
+  for (let i = 0; i < 20; i++) p.tick(50);
+  assert.equal(list.innerHTML, '');
+});
+
+// The review list as a page lays it out: its rows one under the other in a box 400 high, which scrolls no further than
+// its last row. The filters stick over its first 80, or stand open above the rows (open). A short screen scrolls the
+// whole panel instead (short), with the summary above the filters.
+function realList(p, { open = false, short = false, high = () => 100 } = {}) {
+  const list = p.get('#clist'), changes = p.get('#pChanges'), box = short ? p.get('#panel') : changes;
+  const start = open ? 500 : short ? 230 : 0, bar = open || short ? 0 : 80;
+  const css = +(/\.pbody\{[^}]*scroll-padding-bottom:(\d+)px/.exec(html)?.[1] ?? 0);
+  let drawn = '', rows = [], at = 0;
+  // (hidden, a box remembers its place. The page finds out how far it can go when it is shown)
+  const place = () => { const end = rows.length ? rows.at(-1).y + rows.at(-1).offsetHeight : start; return p.get('#results').hidden ? at : at = Math.max(0, Math.min(at, end - 400)); };
+  const row = (id, y) => ({
+    y, dataset: { h: id }, offsetHeight: high(+id), getBoundingClientRect: () => ({ top: y - place() }), closest: () => null, classList: { toggle() {} },
+    insertAdjacentHTML() {}, querySelector: () => null, contains: () => false, replaceWith() {},
+    scrollIntoView() { // (the nearest edge, as a browser does it)
+      const pad = changes.style.scrollPadding?.split(' ').map(parseFloat), above = pad ? pad[0] : parseFloat(changes.style.scrollPaddingTop) || 0, below = pad ? pad[2] : css;
+      const h = this.offsetHeight, room = 400 - above - below, over = y < at + above, under = y + h > at + 400 - below;
+      if (over !== under) box.scrollTop = (over ? h <= room : h > room) ? y - above : y + h + below - 400;
+    },
+  });
+  const draw = v => { drawn = v; let y = start; rows = [...v.matchAll(/<div class="ci[^"]*" data-h="(\d+)"/g)].map(m => { const r = row(m[1], y); y += r.offsetHeight; return r; }); };
+  Object.defineProperty(list, 'innerHTML', { get: () => drawn, set: draw });
+  Object.defineProperty(list, 'children', { get: () => rows });
+  Object.defineProperty(box, 'scrollTop', { get: place, set: v => { at = v; place(); } });
+  list.insertAdjacentHTML = (where, html) => draw(drawn + html);
+  list.querySelector = s => rows.find(x => s === '.ci[data-h="' + x.dataset.h + '"]') || null;
+  changes.clientHeight = 400; changes.getBoundingClientRect = () => ({ top: short ? 150 - place() : 0 });
+  changes.computed = { overflowY: short ? 'visible' : 'auto' };
+  p.get('#filters').computed = { position: open || short ? 'static' : 'sticky' }; p.get('#filters').offsetHeight = open ? 500 : 80;
+  p.document.documentElement = p.get('html');
+  // the first row in view, by its change's place in the text, and where it stands
+  const first = () => { const x = rows.find(x => x.getBoundingClientRect().top + x.offsetHeight > bar); return [p.st.M.hunks[x.dataset.h].ord, x.getBoundingClientRect().top]; };
+  return { box, first, rows: () => rows, scrollTo: (i, top) => { box.scrollTop = start + 100 * i - top; } };
+}
+// every third change is flagged, so “Meaning only” takes two rows in three away
+const shop = Array.from({ length: 300 }, (_, i) => 'Item number' + i + ' costs $' + (1000 + i) + ' in the blue shop.');
+const shop2 = shop.map((x, i) => i % 3 ? x.replace('blue', 'green') : x.replace('$1', '$2'));
+const drawAll = p => { for (let i = 0; i < 10; i++) p.tick(50); };
+
+test('the review list keeps its place when its rows are drawn again, also where the whole panel scrolls', () => {
+  for (const short of [false, true]) {
+    const p = page(), { box, first, rows, scrollTo } = realList(p, { short }), say = what => what + (short ? ', on a short screen' : ''), top = short ? -30 : 70;
+    p.setTexts({ a: shop.join('\n\n'), b: shop2.join('\n\n') }, {}, ''); p.compareNow(); drawAll(p);
+    assert.equal(rows().length, 300);
+    scrollTo(201, top); const at = first(); assert.deepEqual(at, [201, top]);
+    for (const [what, go] of [['Accept shown', () => p.bulk('acc')], ['Undo', () => p.undo()], ['the one-key shortcuts switched off', () => p.onSetting('keys')]]) { go(); assert.deepEqual(first(), at, say(what)); }
+    p.setPreset('meaning'); assert.equal(p.st.vis.length, 100); assert.deepEqual(first(), at, say('its first row is still shown'));
+    p.setPreset('all'); drawAll(p); scrollTo(202, top); assert.deepEqual(first(), [202, top]);
+    p.setPreset('meaning'); assert.deepEqual(first(), [204, top], say('its first row is hidden: the next one shown takes its place'));
+    box.scrollTop = 0; p.setPreset('all'); assert.equal(box.scrollTop, 0, say('at the top it stays at the top'));
+    // it is put in its place once: the reader who scrolls on in the next moment is not pulled back
+    drawAll(p);
+    for (const [what, go] of [['Reject shown', () => p.bulk('rej')], ['a filter', () => p.setPreset('default')], ...short ? [] : [['a change chosen', () => p.select(p.st.vis[210])]]]) {
+      drawAll(p); scrollTo(201, top); go(); const there = box.scrollTop += 600;
+      for (let i = 0; i < 20; i++) p.frame();
+      assert.equal(box.scrollTop, there, say(what));
+    }
+  }
+});
+
+test('the review list stands where it stood after Edit and after a comparison setting, and never goes by an old change number', () => {
+  // clauses renumbered by a new one, and one of them moved: with moves off, every change has another number
+  const number = l => l.map((x, i) => (i + 1) + '. ' + x).join('\n\n'), b = shop2.slice(); b.splice(90, 0, ...b.splice(20, 1)); b.splice(3, 0, 'A clause that was never here before.');
+  for (const short of [false, true]) {
+    const p = page(), { box, rows } = realList(p, { short });
+    p.setTexts({ a: number(shop), b: number(b) }, {}, ''); p.compareNow();
+    assert.ok(rows().length < 100, 'a first look draws a screenful'); drawAll(p); const all = rows().length; assert.ok(all > 290);
+    for (const at of [9000, 9030, 18070, 18110, 20050]) {
+      box.scrollTop = at; p.showCompose(); p.compareNow(); assert.equal(box.scrollTop, at, 'Edit, and back');
+      p.showCompose(); const t = p.get('#tb'); t.fire('beforeinput'); t.value += ' Thanks.'; t.fire('input'); p.compareNow(); assert.equal(box.scrollTop, at, 'Edit, a word typed, and back');
+      for (const on of [false, true]) { p.S.moves = on; p.onSetting('moves'); assert.equal(box.scrollTop, at, 'moves ' + (on ? 'on' : 'off')); }
+    }
+    // another text starts anew: it needs no more than the first look
+    p.setTexts({ a: shop.join('\n\n'), b: shop2.join('\n\n') }, {}, ''); p.compareNow(); assert.ok(rows().length < 100, 'another text');
+  }
+});
+
+test('the categories stay under the pointer while they are switched', () => {
+  const p = page(), { box } = realList(p, { open: true });
+  p.S.filtersOpen = true; p.setTexts({ a: shop.join('\n\n'), b: shop2.join('\n\n') }, {}, ''); p.compareNow(); drawAll(p);
+  for (const at of [0, 120, 330]) { box.scrollTop = at; for (const preset of ['meaning', 'all', 'default', 'subst', 'all']) { p.setPreset(preset); assert.equal(box.scrollTop, at, preset); } }
+});
+
+test('stepping back to a tall card shows it from its top, where its buttons are', () => {
+  const p = page(), tall = 60, { box, rows } = realList(p, { high: id => id === tall ? 300 : 100 });
+  p.setTexts({ a: shop.join('\n\n'), b: shop2.join('\n\n') }, {}, ''); p.compareNow(); drawAll(p);
+  const ids = p.st.vis, i = ids.indexOf(tall), card = () => rows()[i].getBoundingClientRect().top;
+  p.select(ids[i + 3]); p.select(ids[i + 1]); assert.ok(card() < 80); // (its top under the filters, or above them)
+  p.select(tall); assert.equal(card(), 80);
+  p.select(ids[i - 3]); p.select(tall); assert.ok(card() >= 80 && card() + 300 <= 400, 'and from above, all of it');
+  // an ordinary card leaves room for the one after it
+  p.select(ids[i + 5]); assert.equal(rows()[i + 5].getBoundingClientRect().top + 100, 400 - 76); assert.ok(box.scrollTop > 0);
+});
+
+test('the rows of the review list are laid out for real, never taken for a height they may not have', () => {
+  // Rows left out until they come near are given a guessed height. As they took their real one, the list moved under the
+  // reader's hand: by up to 230 pixels at a turn of the wheel in a browser that doesn't hold it steady (Safari before 27).
+  assert.doesNotMatch(html.slice(html.indexOf('<style>'), html.indexOf('</style>')), /content-visibility|contain-intrinsic/);
+});
+
+test('the minimap and the first J go by where a change is drawn: an accepted move counts at its new place', () => {
+  const p = changes(), doc = p.get('#doc'), sc = p.get('#dscroll'), ids = p.st.vis;
+  Object.assign(sc, { scrollTop: 0, scrollHeight: 3000, clientHeight: 600, offsetTop: 50, offsetWidth: 800, clientWidth: 790 });
+  // the first change has a mark that isn't drawn and another far down; the rest stand one under the other
+  const mark = (id, top, height) => ({ dataset: { h: String(id) }, getBoundingClientRect: () => ({ top: height ? top - sc.scrollTop : 0, height }), getClientRects: () => height ? [{}] : [] });
+  const marks = [mark(ids[0], 0, 0), ...ids.slice(1).map((id, i) => mark(id, 400 * (i + 1), 20)), mark(ids[0], 2800, 20)];
+  doc.querySelectorAll = s => s === '.h0' ? marks : [];
+  p.decide([ids[0]], 'acc'); p.tick(120);
+  assert.equal(p.st.pos.get(ids[0]), 2800);
+  assert.deepEqual([...p.get('#minimap').innerHTML.matchAll(/class="tk[^"]*" data-h="(\d+)" style="top:([\d.]+)%/g)].map(m => [+m[1], Math.round(m[2] * 30)]),
+    [...ids.slice(1).map((id, i) => [id, 400 * (i + 1)]), [ids[0], 2800]], 'a tick for each, from the top down');
+  sc.scrollTop = 500; key(p, 'j'); assert.equal(p.st.cur, ids[2], 'J: the first one below the top edge of the view');
+  p.select(-1); key(p, 'k'); assert.equal(p.st.cur, ids[1], 'K: the last one above it');
+  p.select(-1); sc.scrollTop = 2900; key(p, 'j'); assert.equal(p.st.cur, ids[1], 'and round to the top again');
+});
+
+test('the text keeps its place when what stands above it grows or shrinks', () => {
+  const p = page(), sc = p.get('#dscroll'), box = realText(p);
+  p.setTexts({ a: shop.join('\n\n'), b: shop2.join('\n\n') }, {}, ''); p.compareNow();
+  const first = () => { const el = box.children.find(x => x.getBoundingClientRect().bottom > 0); return [/number\d+/.exec(el.html)[0], el.getBoundingClientRect().top]; };
+  sc.scrollTop = 9015; const at = first(), high = () => box.children.reduce((s, x) => s + x.getBoundingClientRect().height, 0), before = high();
+  for (const [what, go] of [['a filter', () => p.setPreset('meaning')], ['all shown again', () => p.setPreset('all')], ['no mechanics', () => p.setPreset('subst')], ['Accept shown', () => p.bulk('acc')], ['Undo', () => p.undo()]]) {
+    go(); assert.deepEqual(first(), at, what);
+    if (what === 'a filter') assert.ok(high() < before - 3000, 'the text really shrank');
+  }
+});
+
+test('choosing a move that was accepted brings its new place into view, not the hidden old one', () => {
+  const p = changes(), doc = p.get('#doc'), id = p.st.vis[1], seen = [];
+  const mark = (name, drawn) => ({ classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, closest: () => null, getClientRects: () => drawn ? [{}] : [], scrollIntoView() { seen.push(name); } });
+  const marks = [mark('old place', false), mark('new place', true)];
+  doc.querySelector = () => marks[0]; doc.querySelectorAll = s => s.includes('"' + id + '"') ? marks : [];
+  p.select(id); assert.deepEqual(seen, ['new place']);
+});
+
+test('on a phone a message stands clear of the bar with Compare', () => {
+  const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>')), at = css.indexOf('@media (max-width:820px)'), phone = css.slice(at, css.indexOf('\n}', at));
+  assert.match(phone, /\.compose-bar\{position:sticky;bottom:0/);
+  assert.ok(+/body:has\(#compose:not\(\[hidden\]\)\) \.toasts\{bottom:(\d+)px\}/.exec(phone)?.[1] >= 100, 'above the bar, which is about 100 high');
+});
+
+test('the page shows once the script has set it up, and only a script that never got there says so', () => {
+  const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>')), boot = script.slice(script.indexOf('/* ---------- boot'));
+  assert.match(css, /\n\.app\{visibility:hidden;animation:reveal [^}]*!important\}/, 'hidden at first, and shown after a moment all the same (also with reduced motion)');
+  assert.match(css, /:root\[data-ready\] \.app\{visibility:visible/);
+  assert.match(css, /:root\[data-ready\] \.nojs\{display:none\}/);
+  assert.match(boot, /\nupdateCounts\(\);\ndocument\.documentElement\.dataset\.ready = '';[^\n]*\n(?:\/\/[^\n]*\n)*if \(location\.hash === '#example'\) loadExample\(true\);\n\}\)\(\);\s*$/,
+    'when all is set up, and before an address ending in #example opens its text: hidden, that couldn’t take the focus, and no key scrolled it');
+  assert.ok(html.indexOf('class="nojs"') > html.indexOf('</script>'), 'the message stands after the script: a page still loading has not failed');
 });
 
 test('short windows let the whole panel scroll, including its list and footer', () => {

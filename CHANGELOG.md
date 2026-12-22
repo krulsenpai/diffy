@@ -2,6 +2,17 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.2.2
+
+Diffy is faster with long texts, keeps your place, and moves more smoothly. What it finds is unchanged: every comparison gives exactly the result it gave before.
+
+- **Long reviews react faster.** Switching a filter, "Accept shown", "Reject shown" and Undo used to draw the whole text and the whole list again. Now Diffy draws only the paragraphs that changed, and the part of the list you can see first. With two heavily edited drafts of about 12,000 words, switching a filter takes about a quarter less time, and the others about half. Comparing is about a quarter faster, and each comparison Diffy keeps takes about a quarter less memory.
+- **Switching filters keeps your place.** The text used to jump, in a much revised one by more than a screen, because everything above your place grew or shrank. Now the paragraph you are reading stays where it is.
+- **A move you accepted can be found again.** When its old place came first, choosing the move in the list or stepping to it with J and K didn't bring it into view. Its mark in the strip beside the text stood in the wrong spot, and could take the marks of other changes with it.
+- **The page opens ready.** With a theme picked by hand that differs from your system's, Diffy showed the other one for a moment, and its icons came in late. On a slow connection it no longer says that it couldn't start while it is still loading.
+- **Phones.** A message no longer covers the Compare button. Pulling the page down no longer reloads it, which would lose your texts, and tapping a text box no longer makes an iPhone zoom in. The review panel slides in and out.
+- **Smaller things.** The ring fills up as you review. The list shows the next change below the selected one, and stays where it is when the filters change. Cards, menus and dialogs fade in, unless your system asks for less motion.
+
 ## 1.2.1
 
 - **Opening a file while comparing.** If you pressed Compare before a file finished opening, a button for an old change could accept or reject a different one in the new text. Diffy now refreshes the whole review together. A slow file or paste can no longer replace a newer edit in the same box. When two files finish opening together, you can still see how many decisions were cleared and undo each replacement in turn.
