@@ -6,7 +6,7 @@ import { Engine, html, script, random } from './diffy.mjs';
 
 const ui = script.slice(script.indexOf("'use strict';", script.indexOf('DIFFY UI')), script.indexOf('/* ---------- boot'));
 const start = new Function('Engine', 'document', 'window', 'navigator', 'history', 'setTimeout', 'clearTimeout',
-  'const location = {}, localStorage = {}, innerHeight = 720, innerWidth = 1280, matchMedia = q => ({ matches: window.narrow && q.includes("max-width"), addEventListener() {} }), requestAnimationFrame = fn => { window.frames.push(fn); }, getComputedStyle = el => ({ position: "sticky", ...el.computed }), getSelection = () => window.getSelection();\n' +
+  'const location = {}, localStorage = {}, Element = window.Element = class {}, innerHeight = 720, innerWidth = 1280, matchMedia = q => ({ matches: window.narrow === "window" ? q === "(max-width:1100px)" : window.narrow && q.includes("max-width"), addEventListener() {} }), requestAnimationFrame = fn => { window.frames.push(fn); }, getComputedStyle = el => ({ position: "sticky", ...el.computed }), getSelection = () => window.getSelection();\n' +
   ui + '\nwire(); return { st, S, setTexts, compareNow, showCompose, finalText, decide, undo, redo, loadFile, loadTwo, setView, setPreset, onSetting, select, showCard, bulk };');
 function page() {
   const timers = new Set(), nodes = new Map();
@@ -763,6 +763,166 @@ test('the page shows once the script has set it up, and only a script that never
   assert.match(boot, /\nupdateCounts\(\);\ndocument\.documentElement\.dataset\.ready = '';[^\n]*\n(?:\/\/[^\n]*\n)*if \(location\.hash === '#example'\) loadExample\(true\);\n\}\)\(\);\s*$/,
     'when all is set up, and before an address ending in #example opens its text: hidden, that couldn’t take the focus, and no key scrolled it');
   assert.ok(html.indexOf('class="nojs"') > html.indexOf('</script>'), 'the message stands after the script: a page still loading has not failed');
+});
+
+// ---------- the card where the review panel is out of sight ----------
+// (a press on one of its buttons, and a mark in the text for every change to stand on)
+const press = (p, act) => p.get('#hcard').fire('click', { target: { closest: s => s === '[data-act]' ? { dataset: { act } } : null } });
+function marked(p) { const mark = p.get('mark'); p.get('#doc').querySelector = () => mark; return mark; }
+const decided = p => p.st.vis.map(id => p.st.dec.get(id) || '-').join(' ');
+
+test('a step shows its card once the text stands still, however long that takes and wherever the pointer rests', () => {
+  const p = changes(), card = p.get('#hcard'), doc = p.get('#doc'), sc = p.get('#dscroll');
+  p.S.panel = false; marked(p); sc.scrollTop = 0; p.st.card.rest = false; // (the pointer has moved since the text was drawn)
+  const other = { dataset: { h: String(p.st.vis[3]) }, classList: { contains: () => false } }, target = Object.assign(new p.window.Element(), { closest: s => s === '.h' ? other : null });
+  key(p, 'j');
+  for (let i = 1; i <= 12; i++) {
+    sc.scrollTop = i * 90; p.tick(60);
+    // text that moves under a resting pointer: the browser says that the pointer left one change, and came to another or to none
+    doc.fire('mouseout', { relatedTarget: null }); if (i % 2) doc.fire('mouseover', { target, clientX: 5, clientY: 5 }); p.tick(220); p.tick(300);
+    assert.equal(card.hidden, true, 'still scrolling');
+  }
+  p.tick(60); p.tick(60);
+  assert.equal(card.hidden, false); assert.equal(p.st.card.id, p.st.vis[0]); assert.ok(p.st.card.pinned);
+  // a text drawn again in the meantime has no card, and none comes later
+  for (const go of [() => p.setPreset('meaning'), () => key(p, 'e')]) {
+    key(p, 'j'); go(); for (let i = 0; i < 4; i++) p.tick(60);
+    assert.equal(card.hidden, true);
+  }
+});
+
+test('a step to a change whose card is open already brings its card all the same', () => {
+  for (const narrow of [false, 'window']) for (const clicked of [false, true]) {
+    const p = review(), card = p.get('#hcard'), sc = p.get('#dscroll'), id = p.st.vis[0], what = (clicked ? 'clicked' : 'pointed at') + (narrow ? ', narrow window' : '');
+    p.S.panel = false; p.window.narrow = narrow; marked(p); sc.scrollTop = 0;
+    // the part of it that the card stands at scrolls out of view
+    const part = { isConnected: true, getClientRects: () => [{ top: 20 - sc.scrollTop, bottom: 40 - sc.scrollTop }] };
+    if (clicked) p.select(id);
+    p.showCard(id, part, clicked); assert.equal(card.hidden, false);
+    key(p, 'j'); assert.equal(p.st.cur, id);
+    for (let i = 1; i < 4; i++) { sc.scrollTop = 90 * i; sc.fire('scroll'); p.tick(60); }
+    p.tick(60); p.tick(60);
+    assert.equal(card.hidden, false, what); assert.equal(p.st.card.id, id); assert.ok(p.st.card.pinned);
+  }
+});
+
+test('a step past the last row of the review list closes the sheet and brings the card', () => {
+  const long = Array.from({ length: 450 }, (_, i) => 'Item number' + i + ' costs $' + (1000 + i) + ' here.');
+  for (const narrow of ['window', true]) {
+    const p = page(), card = p.get('#hcard'), sheet = p.get('#results').classList; realList(p); marked(p);
+    p.setTexts({ a: long.join('\n\n'), b: long.map(x => x.replace('$1', '$2')).join('\n\n') }, {}, ''); p.compareNow(); drawAll(p);
+    p.window.narrow = narrow; key(p, 'l'); p.select(p.st.vis[399]); assert.ok(sheet.contains('panel-open')); assert.equal(card.hidden, true);
+    p.get('#clist').contains = () => true; key(p, 'j'); p.tick(60); p.tick(60); // (the focus is in the list)
+    assert.equal(p.st.cur, p.st.vis[400]); assert.ok(!sheet.contains('panel-open')); assert.equal(p.document.activeElement, p.get('#dscroll'));
+    assert.equal(card.hidden, false, narrow === true ? 'on a phone' : 'in a narrow window'); assert.equal(p.st.card.id, p.st.vis[400]);
+  }
+});
+
+test('on a phone the card docks at once, the text and the messages end above it, and every way out gives the room back', () => {
+  const p = changes(), card = p.get('#hcard'), room = () => [p.get('.docpane').style.marginBottom, p.get('#toasts').style.bottom];
+  p.window.narrow = true; marked(p);
+  for (const [what, out] of [['Close', () => press(p, 'close')], ['the review panel', () => key(p, 'l')], ['Final', () => p.setView('final')], ['a filter', () => p.setPreset('all')], ['Esc', () => key(p, 'Escape')], ['Edit', () => key(p, 'e')]]) {
+    p.setView('inline'); p.get('#results').classList.remove('panel-open'); p.select(-1);
+    card.offsetHeight = 190; p.get('#nextBtn').click();
+    assert.equal(card.hidden, false, 'no wait: its place doesn’t depend on the text'); assert.ok(card.classList.contains('dock'));
+    assert.deepEqual(room(), ['190px', '200px']);
+    for (const act of ['prev', 'next', 'close', 'acc', 'rej']) assert.match(card.innerHTML, new RegExp('data-act="' + act + '"'));
+    const at = p.st.vis.indexOf(p.st.cur);
+    card.offsetHeight = 230; press(p, 'next'); assert.equal(p.st.cur, p.st.vis[at + 1]); assert.deepEqual(room(), ['230px', '240px'], 'a taller one');
+    press(p, 'prev'); assert.equal(p.st.cur, p.st.vis[at]);
+    out(); assert.equal(card.hidden, true, what); assert.deepEqual(room(), ['', ''], what);
+    if (what === 'Close') assert.equal(p.st.cur, -1, 'the next step starts from the text on screen');
+  }
+});
+
+test('a decision on the docked card brings up the next change, and a second tap decides nothing', () => {
+  const p = changes(), ids = p.st.vis, card = p.get('#hcard'), pass = () => { p.st.card.cameAt -= 700; };
+  p.window.narrow = true; marked(p); p.get('#nextBtn').click(); pass();
+  press(p, 'acc'); assert.equal(p.st.cur, ids[1]); assert.equal(p.st.card.id, ids[1]); assert.match(card.innerHTML, /hc-act wait/, 'come up by itself, it waits');
+  press(p, 'acc'); press(p, 'rej'); assert.equal(decided(p), 'acc - - - -'); assert.equal(p.st.cur, ids[1]);
+  pass(); press(p, 'rej'); assert.equal(decided(p), 'acc rej - - -'); assert.equal(p.st.cur, ids[2]);
+  // stepping back is not held up, and a decision taken back stays in view
+  press(p, 'prev'); assert.equal(p.st.cur, ids[1]); assert.doesNotMatch(card.innerHTML, /hc-act wait/, 'chosen with the card’s own arrows, it is ready at once');
+  press(p, 'rej'); assert.equal(decided(p), 'acc - - - -'); assert.equal(p.st.cur, ids[1]); assert.equal(card.hidden, false);
+  press(p, 'next'); press(p, 'next'); press(p, 'acc'); assert.equal(decided(p), 'acc - - acc -');
+  // the last open one puts the card away
+  p.bulk('acc'); p.decide([ids[4]], null); p.select(ids[4], { card: true }); pass(); press(p, 'acc');
+  assert.equal(card.hidden, true); assert.ok(notes(p).some(m => m.includes('Every shown')));
+});
+
+test('a docked card that has just come up decides nothing either: its buttons can stand right under the finger', () => {
+  const at = h => ({ dataset: { h: String(h) }, classList: { contains: () => false } });
+  const tap = (p, s, el) => p.get('#doc').fire('click', { clientX: 5, clientY: 5, target: Object.assign(new p.window.Element(), { closest: x => x === s ? el : null }) });
+  const ways = {
+    'a change in the text': () => { const p = changes(), id = p.st.vis[2]; return [p, id, () => tap(p, '.h', at(id))]; },
+    'a row of the review list': () => { const p = changes(), id = p.st.vis[2]; return [p, id, () => { key(p, 'l'); p.get('#clist').fire('click', { target: { closest: s => s === '.ci' ? at(id) : null } }); }]; },
+    'a “moved” tag': () => {
+      const { p, move } = movedTime(), tags = [p.get('from'), p.get('to')]; p.setPreset('all');
+      for (const t of tags) { t.dataset.h = String(move); t.classList.add('mvtag'); }
+      p.get('#doc').querySelectorAll = s => s.startsWith('.mvtag') ? tags : [];
+      return [p, move, () => tap(p, '.mvtag', tags[0])];
+    },
+    'Next in the bar': () => { const p = changes(); return [p, p.st.vis[0], () => p.get('#nextBtn').click()]; },
+  };
+  for (const [what, make] of Object.entries(ways)) for (const before of [undefined, 'acc']) {
+    const [p, id, open] = make(), card = p.get('#hcard'), say = then => what + (before ? ', accepted before' : '') + ': ' + then;
+    p.window.narrow = true; marked(p); if (before) p.decide([id], before);
+    open(); assert.equal(card.hidden, false, say('the card')); assert.equal(p.st.card.id, id);
+    press(p, 'acc'); press(p, 'rej'); assert.equal(p.st.dec.get(id), before, say('a second tap')); assert.equal(p.st.card.id, id);
+    assert.match(card.innerHTML, /hc-act wait/, say('dimmed for as long'));
+    p.st.card.cameAt -= 700; press(p, 'acc'); assert.equal(p.st.dec.get(id), before ? undefined : 'acc', say('a tap once it was there to read'));
+  }
+});
+
+test('Accept and Reject stay in reach on a docked card, however many flags its change has', () => {
+  const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+  assert.match(css, /\.hcard\.dock\{[^}]*max-height:50vh/); assert.match(css, /\n\.dock \.hc-act\{position:sticky;bottom:0;[^}]*background:/);
+});
+
+test('a card beside the text stays on the change it decided, with or without the review panel', () => {
+  for (const panel of [true, false]) {
+    const p = changes(), id = p.st.vis[1], card = p.get('#hcard'), mark = marked(p);
+    p.S.panel = panel; p.select(id); p.showCard(id, mark, true);
+    assert.doesNotMatch(card.innerHTML, /data-act="(?:next|close)"/);
+    press(p, 'acc'); assert.equal(p.st.cur, id); assert.equal(p.st.card.id, id); assert.equal(card.hidden, false);
+    press(p, 'rej'); assert.equal(decided(p), '- rej - - -'); press(p, 'rej'); assert.equal(decided(p), '- - - - -');
+    assert.equal(p.get('.docpane').style.marginBottom, undefined, 'it takes no room');
+  }
+});
+
+test('Ctrl+Z after A goes back to the change it undoes, unless the reader has gone elsewhere', () => {
+  for (const narrow of [false, true]) {
+    const p = changes(), ids = p.st.vis; p.window.narrow = narrow; marked(p);
+    key(p, 'j'); key(p, 'a'); key(p, 'a'); assert.equal(p.st.cur, ids[2]);
+    key(p, 'z', { ctrlKey: true }); assert.equal(p.st.cur, ids[1]);
+    key(p, 'z', { ctrlKey: true }); assert.equal(p.st.cur, ids[0]); assert.equal(p.st.dec.size, 0);
+    key(p, 'y', { ctrlKey: true }); assert.equal(p.st.cur, ids[1]); assert.equal(decided(p), 'acc - - - -');
+    p.select(ids[4]); key(p, 'z', { ctrlKey: true }); assert.equal(p.st.cur, ids[4]); assert.equal(p.st.dec.size, 0);
+  }
+});
+
+test('a decision on a change the filters hide leads to the next one after it, not back to the first', () => {
+  for (const narrow of [false, true]) {
+    const p = changes(), door = p.st.vis[3], days = p.st.vis[4]; p.window.narrow = narrow; marked(p);
+    p.setPreset('meaning'); assert.ok(!p.st.visSet.has(door)); assert.equal(p.st.vis.length, 4);
+    p.select(door); p.showCard(door, p.get('mark'), true); p.st.card.cameAt -= 700;
+    if (narrow) press(p, 'rej'); else key(p, 'r');
+    assert.equal(p.st.dec.get(door), 'rej'); assert.equal(p.st.cur, days);
+    // from the last one it goes round to the first that is open
+    p.select(days, { card: true }); p.st.card.cameAt -= 700; if (narrow) press(p, 'acc'); else key(p, 'a');
+    assert.equal(p.st.cur, p.st.vis[0]);
+  }
+});
+
+test('Edit and back keeps the place in the text, also after a word typed, and another text starts at the top', () => {
+  const p = changes(), sc = p.get('#dscroll'), b = p.get('#tb'), back = () => { sc.scrollTop = 0; p.compareNow(); return sc.scrollTop; };
+  sc.scrollTop = 1234; key(p, 'e'); assert.equal(back(), 1234);
+  key(p, 'e'); b.fire('beforeinput'); b.value += ' Thanks.'; b.fire('input'); assert.equal(back(), 1234);
+  key(p, 'Enter', { ctrlKey: true }); assert.equal(sc.scrollTop, 0, 'a place is gone back to once');
+  for (const [what, go] of [['a file', () => p.setTexts({ b: deposit }, {}, '')], ['the example', () => p.get('#exampleBtn').click()], ['Undo to other texts', () => p.undo()], ['Swap', () => p.get('#swapBtn').click()], ['the box pasted over', () => editBox(p, 'insertFromPaste', fee, true)]]) {
+    sc.scrollTop = 900; p.showCompose(); go(); assert.equal(back(), 0, what);
+  }
+  sc.scrollTop = 700; p.setTexts({ b: deposit }, {}, ''); assert.equal(sc.scrollTop, 0, 'dropped on the open review');
 });
 
 test('short windows let the whole panel scroll, including its list and footer', () => {

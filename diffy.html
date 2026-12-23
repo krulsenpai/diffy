@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Diffy 1.2.2: a private, offline, prose-aware diff tool. One file, no dependencies.
+  Diffy 1.2.3: a private, offline, prose-aware diff tool. One file, no dependencies.
   Source and newer versions: https://github.com/krulsenpai/diffy
   Run node rehash.mjs after editing the script to update the Content-Security-Policy.
   Only settings persist. Keep document text local and all external addresses inert.
@@ -11,7 +11,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nFkU5covmyfEN+VGPl4XlF4AY5AGj4QK62T0oCPo/fU='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6nYQ3WgB1iJZMBFB+FT0ClMzmoxWE44z/x4w20DcfFw='; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -171,7 +171,7 @@ main{min-height:0;position:relative}
 .navpos{min-width:64px;text-align:center;font-size:12.5px;color:var(--tx-2);font-variant-numeric:tabular-nums}
 .finalbar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--bg-2);font-size:13px;color:var(--tx-3);flex-wrap:wrap}
 .finalbar .spacer{flex:1}
-.dscroll{flex:1;overflow:auto;position:relative;scroll-padding:120px 0}
+.dscroll{flex:1;overflow:auto;position:relative;scroll-padding:min(120px,20%) 0}
 /* Keyboard focus goes to the scroll region. Highlight the selected change instead. */
 .dscroll:focus-visible{outline:none}
 .doc{padding:34px 48px 120px;font-family:var(--doc-font);font-size:var(--doc-size);line-height:1.72;color:var(--tx)}
@@ -392,6 +392,23 @@ td.dl.up{color:var(--ins)}td.dl.dn{color:var(--del)}
 .nokeys .hc-act kbd{display:none}
 .hc-act .btn.acc.on{background:var(--ins-q);border-color:var(--ins-line);color:var(--ins)}
 .hc-act .btn.rej.on{background:var(--del-q);border-color:var(--del-line);color:var(--del)}
+/* Touch screens dock the card at the bottom edge, with buttons the size of a thumb. */
+@keyframes dock{from{transform:translateY(60px);opacity:0}}
+.hcard.dock{left:0;right:0;bottom:0;width:auto;max-width:none;max-height:50vh;padding:8px max(16px,50% - 280px) 0;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.13),0 0 0 .5px var(--line-2);animation:dock .2s cubic-bezier(.2,.8,.2,1)}
+.dock .hc-cat,.dock .hc-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock .hc-nav{display:flex;align-items:center;flex:none;margin:0 -10px 0 auto}
+.dock .hc-nav .icon-btn{width:40px;height:40px}
+.dock .hc-idx{padding:0 3px;white-space:nowrap}
+.dock .hc-head+.hc-flag{margin-top:2px}
+.dock .hc-diff{max-height:96px}
+/* A change with many flags scrolls under the buttons. */
+.dock .hc-act{position:sticky;bottom:0;flex-wrap:nowrap;gap:10px;margin:0;padding:11px 0 14px;background:var(--card)}
+.dock .hc-act .btn{flex:1;height:46px;font-size:15px;border-radius:12px}
+.dock .btn.acc svg.ic{color:var(--ins)}.dock .btn.rej svg.ic{color:var(--del)}
+.dock .hc-act .goto{flex:none;width:52px;padding:0}.dock .goto span{display:none}
+/* The buttons of a change that has just come up wait a moment (WAIT). */
+@keyframes wait{0%,60%{opacity:.35}}
+.wait .btn{animation:wait .7s}
 .repeats{display:flex;align-items:center;gap:7px;width:100%;margin-top:8px;padding:5px 9px;border:0;border-radius:7px;background:var(--bg-3);color:var(--tx-2);font-size:12.5px;font-weight:500;cursor:pointer}
 .repeats:hover{background:var(--line);color:var(--tx)}
 .repeats .ic{width:15px;height:15px}
@@ -512,6 +529,7 @@ i[data-icon]{flex:none;width:16px;height:16px}i[data-icon="mark"]{width:24px;hei
 @media (max-width:480px){
   .pfoot .btn{padding:0 4px;gap:4px}
   .dtool{gap:6px;padding:8px 10px}
+  .dock .hc-sub{display:none}
 }
 /* Scroll the whole panel on short screens, keeping Close accessible. */
 @media (max-height:540px), (max-width:1100px) and (max-height:640px){
@@ -526,6 +544,15 @@ i[data-icon]{flex:none;width:16px;height:16px}i[data-icon="mark"]{width:24px;hei
   body:has(.toast) .results.panel-open .pbody{margin-bottom:0}
   body:has(.results.panel-open) .toasts{bottom:0;max-height:40vh}
   body:has(.toast) .results.panel-open .panel{bottom:var(--notes-h,70px)}
+}
+/* A phone on its side has no height to spare: the buttons stand beside the change. */
+@media (max-height:540px){
+  .hcard.dock{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:18px;padding:4px 20px 10px}
+  .dock .hc-head{grid-column:1/-1}
+  .dock>:not(.hc-head,.hc-act){grid-column:1}
+  .dock .hc-diff{margin-top:6px;max-height:44px}
+  .dock .hc-act{grid-area:2/2/span 12;align-self:end;bottom:10px;padding:0}
+  .dock .hc-act .btn{min-width:112px}.dock .hc-act .goto{min-width:0}
 }
 @media (pointer:coarse){
   .icon-btn,.in-tools .icon-btn{width:40px;height:40px}
@@ -567,7 +594,7 @@ i[data-icon]{flex:none;width:16px;height:16px}i[data-icon="mark"]{width:24px;hei
   }
   body{overflow:visible;background:#fff}
   .top,.dtool,.finalbar,.panel,.minimap,.hcard,.toast,.compose{display:none!important}
-  .app,.results,.docpane,.dscroll{display:block;height:auto;overflow:visible}
+  .app,.results,.docpane,.dscroll{display:block;height:auto;margin:0!important;overflow:visible}
   .doc{padding:0}
   .h,.blk{outline:none!important;box-shadow:none!important;animation:none!important}
 }
@@ -3539,7 +3566,7 @@ return {
 /* DIFFY UI */
 (() => {
 'use strict';
-const VERSION = '1.2.2', SOURCE = 'github.com/krulsenpai/diffy';
+const VERSION = '1.2.3', SOURCE = 'github.com/krulsenpai/diffy';
 const ONLINE = /^https?:$/.test(location.protocol);
 const TITLE = document.title;
 const E = Engine, CATS = E.CATS, esc = E.esc, vis = E.vis;
@@ -3612,12 +3639,14 @@ function save() {
 const st = {
   version: 1, M: null, dec: new Map(), undo: [], redo: [], cur: -1, vis: [], visSet: new Set(), pos: new Map(),
   screen: 'compose', names: { a: '', b: '' }, loaded: { a: '', b: '' }, modal: null, menu: null, priv: null, tab: 'changes', listLimit: 400, listed: 0, listJob: 0,
-  card: { id: -1, pinned: false, anchor: null, tShow: 0, tHide: 0, rest: false }, pendNew: true, lastDoc: S.view,
+  card: { id: -1, pinned: false, anchor: null, tShow: 0, tHide: 0, tNext: 0, rest: false, room: 0, cameAt: -1e9 }, pendNew: true, lastDoc: S.view, place: 0,
 };
 const ta = $('#ta'), tb = $('#tb'), docEl = $('#doc'), sc = $('#dscroll'), card = $('#hcard'), clist = $('#clist'), mm = $('#minimap');
 const boxOf = side => side === 'a' ? ta : tb, labelOf = side => side === 'a' ? 'original' : 'revised text';
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const narrow = () => matchMedia('(max-width:1100px)').matches;
+// Phones and tablets dock the card at the bottom edge, so its buttons stay put from one change to the next.
+const docked = () => matchMedia('(max-width:560px), (max-width:1100px) and (pointer:coarse)').matches;
 const sheetOpen = () => $('#results').classList.contains('panel-open');
 const panelVisible = () => st.screen === 'results' && (narrow() ? sheetOpen() : S.panel);
 
@@ -3773,7 +3802,7 @@ function historyNote(left, restored) {
 // A replacement or settings change starts a new review. Keep the previous
 // state as one undo step. An empty sides string denotes a settings change.
 function startOver(snap, sides, lost) {
-  if (sides) { st.pendNew = true; S.view = st.lastDoc; st.cur = -1; st.listed = 0; }
+  if (sides) { st.pendNew = true; S.view = st.lastDoc; st.cur = -1; st.listed = st.place = 0; }
   const canUndo = lost || snap.dec.size || snap.undo.length || (sides && !snap.pendNew);
   st.dec = new Map();
   st.redo = [];
@@ -3907,7 +3936,7 @@ function boxEdit(side, area, e) {
     pasted.undo = st.undo.slice(1);
     st.boxRedo = { state: pasted, sides: side, refill: !area.value.trim() };
     st.undo = [first]; st.redo = [st.boxRedo]; st.dec = new Map();
-    st.pendNew = sameTexts(prior) ? prior.state.pendNew : true; st.cur = -1; S.view = st.lastDoc;
+    st.pendNew = sameTexts(prior) ? prior.state.pendNew : true; st.cur = -1; st.place = 0; S.view = st.lastDoc;
     dropToast('undo');
     if (pasted.dec.size) toast(yourDec(pasted.dec.size, 'cleared') + ' Redo restores the draft and its decisions.', { key: 'undo' });
   } else if (was.trim() && (!area.value.trim() || holds(next))) typedOver(side, was, area.value.trim() ? 'Replaced' : 'Cleared');
@@ -3927,7 +3956,7 @@ function putState(step, now, back, kept) {
   // Restore both drafts when decisions depend on them. Otherwise keep edits
   // to the untouched side. Settings changes preserve the current wording choice.
   const sides = withDecisions(s) || withDecisions(now) ? 'ab' : step.sides;
-  if (step.sides) st.pendNew = s.pendNew;
+  if (step.sides) { st.pendNew = s.pendNew; st.place = 0; }
   for (const side of sides) {
     if (!kept) setBox(side, s[side]);
     st.names[side] = s.names[side];
@@ -4028,11 +4057,13 @@ function showResults(push = true) {
   $('#compose').hidden = true; $('#results').hidden = false;
   if (push && !(history.state && history.state.diffy === 'results')) try { history.pushState({ diffy: 'results' }, ''); } catch (e) { /* sandboxed: fine */ }
   renderAll();
-  sc.scrollTop = 0;
+  sc.scrollTop = st.place; st.place = 0;
   // Focus the scroll region for keyboard navigation.
   (sheetOpen() ? $('#panelClose') : sc).focus({ preventScroll: true });
 }
 function showCompose() {
+  // Compare goes back to this place in the text, unless another text comes first.
+  if (st.screen === 'results' && st.M?.version === st.version) st.place = sc.scrollTop;
   dropToast('twins'); dropToast('done'); dropToast('prompt');
   hideCard(true); closeMenu(); closePriv(); setSheet(false, true);
   st.screen = 'compose';
@@ -4508,26 +4539,39 @@ function highlight(id, on) {
   else row.querySelector('.repeats')?.remove();
 }
 function select(id, o = {}) {
-  const prev = st.cur, ci = rowOf(id);
+  const prev = st.cur, ci = rowOf(id), inList = prev !== id && clist.contains(document.activeElement);
+  // A change without a row closes the sheet first, so that its card can come.
+  if (inList && !ci && sheetOpen()) setSheet(false, true);
+  const popup = o.card && !panelVisible(), dock = popup && docked();
   if (prev !== id) {
-    const inList = clist.contains(document.activeElement);
     st.cur = id;
     dropToast('prompt');
-    if (id < 0 || st.card.id !== id) hideCard(true);
+    // A docked card stays open and shows the next change instead.
+    if (id < 0 || (st.card.id !== id && !dock)) hideCard(true);
     highlight(prev, false); highlight(id, true); updateNav();
-    if (inList && !ci?.contains(document.activeElement)) {
-      if (!ci && sheetOpen()) setSheet(false, true);
-      (ci || sc).focus({ preventScroll: true });
-    }
+    if (inList && !ci?.contains(document.activeElement)) (ci || sc).focus({ preventScroll: true });
   }
   if (id < 0 || S.view === 'final') return;
   const el = firstEl(id, o.revised);
+  // It takes its room first. The change is then centered in what is left.
+  if (dock && el) showCard(id, el, true);
   if (el && o.scroll !== false) el.scrollIntoView({ block: 'center', behavior: !o.instant && smooth() ? 'smooth' : 'auto' });
   if (el && o.flash !== false) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   if (ci && o.list !== false) showRow(ci);
-  if (o.card && el && !panelVisible()) { clearTimeout(st.card.tShow); st.card.tShow = setTimeout(() => showCard(id, el, true), o.scroll === false ? 0 : 320); }
+  if (popup && el) { if (!dock) cardWhenStill(id, el); }
   else if (o.card) hideCard(true);
   return el;
+}
+// Scrolling to a far change can outlast any fixed delay, so show the card once the text stands still.
+function cardWhenStill(id, el) {
+  let y = null, still = 0;
+  const look = () => {
+    still = sc.scrollTop === y ? still + 1 : 0; y = sc.scrollTop;
+    st.card.tNext = still < 2 ? setTimeout(look, 60) : 0;
+    if (!st.card.tNext) showCard(id, el, true);
+  };
+  hideCard(true); // Scrolling would put an open card away, and cancel this one with it.
+  look();
 }
 function nextTwin(h) {
   const ids = pendingTwins(h);
@@ -4538,12 +4582,12 @@ function jumpTwin(id, fromCard) {
   if (next == null) return;
   const focused = document.activeElement.matches('.repeats');
   const revised = fromCard && st.card.anchor.closest('.cell.b');
-  hideCard(true);
+  if (!docked()) hideCard(true);
   if (S.view === 'final') setView(st.lastDoc);
   // Use the floating card for matches beyond the rendered list.
   const popup = fromCard || !rowOf(next);
   if (popup && narrow() && sheetOpen()) setSheet(false, true);
-  const el = select(next, { instant: popup, revised });
+  const el = select(next, { instant: popup, revised, card: popup && docked() });
   if (popup && el) showCard(next, el, true);
   // Keep Enter working across repeated jumps.
   if (focused) {
@@ -4574,10 +4618,10 @@ function reviewDone() {
   if (st.vis.length) toast('Every shown change is reviewed.', { action: 'Open the final text', key: 'done', until: 'filters', run: openFinal });
   hideCard(true);
 }
+// The next open change after this one, also when the filters hide this one, and then from the top.
 function nextOpen(id) {
-  const v = st.vis, i = v.indexOf(id);
-  for (let k = 1; k <= v.length; k++) { const nid = v[(i + k) % v.length]; if (!st.dec.has(nid)) return nid; }
-  return -1;
+  const open = st.vis.filter(x => !st.dec.has(x)), { ord } = st.M.hunks[id];
+  return open.find(x => st.M.hunks[x].ord > ord) ?? open[0] ?? -1;
 }
 function act(val, advance) {
   if (S.view === 'final') { toast('Switch to Inline or Side by side to review changes one at a time.'); return; }
@@ -4589,11 +4633,15 @@ function act(val, advance) {
     toast('Selected change ' + (st.vis.indexOf(st.cur) + 1) + '. Press ' + (val === 'acc' ? 'A' : val === 'rej' ? 'R' : 'U') + ' again to ' + (val === 'acc' ? 'accept' : val === 'rej' ? 'reject' : 'clear') + ' it.', { key: 'prompt', until: 'filters' });
     return;
   }
-  decide([id], val);
-  if (advance && val) {
-    const next = nextOpen(id);
-    if (next < 0) reviewDone(); else select(next, { card: true });
-  }
+  const step = decide([id], val);
+  if (advance && val) moveOn(id, step);
+}
+// Undo leads back to the change unless the reader has gone elsewhere since.
+function moveOn(id, step) {
+  const next = nextOpen(id);
+  if (next < 0) { reviewDone(); return; }
+  if (step) step.nav = [id, next];
+  select(next, { card: true });
 }
 function bulk(val) {
   if (!st.vis.length) { toast('No changes are shown.', { key: 'undo', until: 'filters' }); return; }
@@ -4648,7 +4696,7 @@ function offerTwins(step) {
     undoToast((accept ? 'Accepted ' : 'Rejected ') + pl(n, 'more change') + '.', group);
   } });
 }
-// Follow group navigation through Undo and Redo only if the reader hasn't moved on.
+// Follow the move to the next change through Undo and Redo only if the reader hasn't moved on.
 function followGroup(step, back = false) {
   if (!step.nav || st.screen !== 'results') return;
   const [from, to] = step.nav, dest = back ? from : to;
@@ -4680,7 +4728,7 @@ function afterDecide(ids) {
   updateNav();
   if (st.vis.some(id => !st.dec.has(id))) dropToast('done');
   if (st.cur >= 0 && !redrawList && !ids.includes(st.cur)) refreshItem(st.cur);
-  if (!card.hidden) fillCard(st.card.id);
+  if (!card.hidden) { fillCard(st.card.id); dockRoom(); }
 }
 function undo(texts) {
   const u = texts ? st.undo.shift() : st.undo.pop(); if (!u) { toast('Nothing to undo.'); return; }
@@ -4749,18 +4797,33 @@ function hunkTarget(node, withHidden) {
   if (el && (withHidden || !el.classList.contains('off'))) return { id: +el.dataset.h, el };
   return null;
 }
+// A docked card can come up, or move on, right under the finger. For this long (ms) a second tap decides nothing.
+const WAIT = 700, waiting = () => docked() && performance.now() - st.card.cameAt < WAIT;
 function fillCard(id) {
   const M = st.M, h = M.hunks[id]; if (!h) return;
   card.classList.toggle('nokeys', st.cur >= 0 && st.cur !== id);
   const d = st.dec.get(id), i = st.vis.indexOf(id), kind = kindOf(h);
+  const place = '<span class="hc-idx">' + (i >= 0 ? (i + 1) + ' of ' + st.vis.length : 'hidden by filters') + '</span>';
+  const tool = (act, label, glyph) => '<button class="icon-btn" data-act="' + act + '" title="' + label + '" aria-label="' + label + '">' + icon(glyph) + '</button>';
   card.innerHTML =
-    '<div class="hc-head"><span class="tdot t-' + h.tier + '"></span><span class="hc-cat">' + esc(headOf(h)) + '</span>' + (kind ? '<span class="hc-sub">' + esc(kind) + '</span>' : '') + '<span class="hc-idx">' + (i >= 0 ? (i + 1) + ' of ' + st.vis.length : 'hidden by filters') + '</span></div>' +
+    '<div class="hc-head"><span class="tdot t-' + h.tier + '"></span><span class="hc-cat">' + esc(headOf(h)) + '</span>' + (kind ? '<span class="hc-sub">' + esc(kind) + '</span>' : '') +
+    (docked() ? '<span class="hc-nav">' + tool('prev', 'Previous change', 'up') + place + tool('next', 'Next change', 'down') + tool('close', 'Close', 'x') + '</span>' : place) + '</div>' +
     flagHtml(h, 'hc-flag') +
     '<div class="hc-diff" dir="auto">' + snippet(h, 420) + '</div>' + repeatHtml(h) +
-    '<div class="hc-act">' + decisionButtons(d) +
-    (h.kind === 'move' ? '<button class="btn goto" data-act="goto">' + icon('swap') + 'Go to the other end <kbd>G</kbd></button>' : '') + '</div>';
+    '<div class="hc-act' + (waiting() ? ' wait' : '') + '">' + decisionButtons(d) +
+    (h.kind === 'move' ? '<button class="btn goto" data-act="goto" title="Go to the other end of this move">' + icon('swap') + '<span>Go to the other end</span> <kbd>G</kbd></button>' : '') + '</div>';
+}
+// The text, its strip and the messages end above a docked card.
+function dockRoom() {
+  const h = !card.hidden && card.classList.contains('dock') ? card.offsetHeight : 0;
+  if (h === st.card.room) return;
+  st.card.room = h;
+  $('.docpane').style.marginBottom = h ? h + 'px' : '';
+  $('#toasts').style.bottom = h ? h + 10 + 'px' : '';
+  updateViewBox();
 }
 function placeCard(anchor, evt) {
+  if (card.classList.contains('dock')) { card.style.left = card.style.top = card.style.maxHeight = ''; return; }
   // A long mark can start above the viewport. Anchor to a visible line.
   const sr = sc.getBoundingClientRect();
   let r;
@@ -4780,15 +4843,22 @@ function placeCard(anchor, evt) {
 }
 function showCard(id, anchor, pinned, evt) {
   if (st.screen !== 'results' || sheetOpen() || st.modal) return;
-  clearTimeout(st.card.tHide); clearTimeout(st.card.tShow);
+  clearTimeout(st.card.tHide); clearTimeout(st.card.tShow); clearTimeout(st.card.tNext); st.card.tNext = 0;
   st.card.id = id; st.card.anchor = anchor; st.card.pinned = !!pinned; st.card.evt = evt ? { clientX: evt.clientX, clientY: evt.clientY } : null;
-  fillCard(id); card.hidden = false; card.scrollTop = 0; placeCard(anchor, st.card.evt);
+  card.classList.toggle('dock', docked());
+  if (card.hidden) st.card.cameAt = performance.now();
+  fillCard(id); card.hidden = false; card.scrollTop = 0; placeCard(anchor, st.card.evt); dockRoom();
+  // Bring a tapped line out from under a docked card.
+  const under = evt && docked() ? evt.clientY + 28 - sc.getBoundingClientRect().bottom : 0;
+  if (under > 0) sc.scrollBy({ top: under, behavior: smooth() ? 'smooth' : 'auto' });
 }
 function hideCard(force) {
   clearTimeout(st.card.tShow);
-  if (!force && st.card.pinned) return;
+  if (!force && (st.card.pinned || st.card.tNext)) return;
+  clearTimeout(st.card.tNext); st.card.tNext = 0;
   const id = st.card.id;
   card.hidden = true; st.card.id = -1; st.card.pinned = false; st.card.anchor = null;
+  dockRoom();
   if (id >= 0 && st.cur === id && !st.visSet.has(id)) select(-1);
 }
 function jumpMove(id, from) {
@@ -4799,10 +4869,11 @@ function jumpMove(id, from) {
   if (!here) { const mid = sc.getBoundingClientRect().top + sc.clientHeight / 2; here = tags.reduce((p, q) => Math.abs(y(q) - mid) < Math.abs(y(p) - mid) ? q : p); }
   const other = tags.find(t => t !== here && Math.abs(y(t) - y(here)) > 4) || tags.find(t => t !== here);
   if (!other) return;
-  hideCard(true);
+  if (!docked()) hideCard(true);
   if (!st.visSet.has(id)) { toast('Show all changes to see both ends of this move.', { key: 'goto', until: 'filters' }); return; }
   if (sheetOpen()) setSheet(false);
   select(id, { scroll: false, flash: false });
+  if (docked()) showCard(id, other, true);
   other.scrollIntoView({ block: 'center', behavior: smooth() ? 'smooth' : 'auto' });
   const h = other.closest('.h'); if (h) { h.classList.remove('flash'); void h.offsetWidth; h.classList.add('flash'); }
 }
@@ -5331,7 +5402,7 @@ function openHelp() {
     [['J'], 'Next change'], [['K'], 'Previous change'], [['F'], 'Next flagged change'], [['Shift', 'F'], 'Previous flagged change'],
     [['A'], 'Accept (use the revised wording), then go to the next open change'], [['R'], 'Reject (keep the original wording), then go to the next open change'],
     [['U'], 'Clear the decision'], [['Shift', 'A'], 'Accept every shown change'], [['Shift', 'R'], 'Reject every shown change'],
-    [[mod, 'Z'], 'Undo a decision, or bring back decisions that were cleared or a text that was replaced'], [[mod, 'Shift', 'Z'], 'Redo (also ' + mod + '+Y)'], [['1'], 'Inline view'], [['2'], 'Side-by-side view'], [['3'], 'Final text'],
+    [[mod, 'Z'], 'Undo a decision and go back to it, or bring back decisions that were cleared or a text that was replaced'], [[mod, 'Shift', 'Z'], 'Redo (also ' + mod + '+Y)'], [['1'], 'Inline view'], [['2'], 'Side-by-side view'], [['3'], 'Final text'],
     [['G'], 'Go to the other end of a moved passage'], [['L'], 'Show or hide the review panel'], [['M'], 'Show “Meaning only”, and back to the filters you had'], [['E'], 'Edit the texts'], [['C'], 'Copy the final text'],
     [[mod, '↵'], 'Compare'], [[mod, 'V'], 'With no box selected: fill the next empty one, then compare'], [['Esc'], 'Close the panel, card, menu or dialog'],
   ];
@@ -5593,9 +5664,9 @@ function wire() {
   };
   const hover = e => {
     const t = hunkTarget(e.target);
-    if (!t) return;
+    if (!t || docked()) return;
     clearTimeout(st.card.tHide);
-    if (st.card.pinned || (st.card.id === t.id && !card.hidden)) return;
+    if (st.card.pinned || st.card.tNext || (st.card.id === t.id && !card.hidden)) return;
     clearTimeout(st.card.tShow);
     const ev = { clientX: e.clientX, clientY: e.clientY };
     st.card.tShow = setTimeout(() => showCard(t.id, t.el, false, ev), 300);
@@ -5616,33 +5687,42 @@ function wire() {
     const id = st.card.id, v = b.dataset.act;
     if (v === 'nextTwin') { jumpTwin(id, true); return; }
     if (v === 'goto') { jumpMove(id, st.card.anchor); return; }
+    if (v === 'close') { hideCard(true); select(-1); return; }
+    if (v === 'prev' || v === 'next') { st.card.cameAt = -1e9; go(v === 'next' ? 1 : -1); return; }
+    if (waiting()) return;
+    // A docked card moves on after a decision. One beside the text stays, and so does one whose decision is taken back.
+    const val = st.dec.get(id) === v ? null : v, onward = !!val && docked();
     select(id, { scroll: false, flash: false });
-    decide([id], st.dec.get(id) === v ? null : v);
-    st.card.pinned = true;
+    const step = decide([id], val);
+    if (onward) { st.card.cameAt = performance.now(); moveOn(id, step); } else st.card.pinned = true;
   });
   docEl.addEventListener('click', e => {
     const tag = e.target.closest('.mvtag');
     if (tag) { jumpMove(+tag.dataset.h, tag); return; }
     const t = hunkTarget(e.target, true);
     if (!t) { hideCard(true); if (st.cur >= 0 && !window.getSelection().toString()) select(-1); return; }
-    select(t.id, { scroll: false, flash: false });
+    select(t.id, { scroll: false, flash: false, card: docked() });
     showCard(t.id, t.el, true, e);
   });
   let vbT = 0;
   sc.addEventListener('scroll', () => {
     if (!vbT) vbT = requestAnimationFrame(() => { vbT = 0; updateViewBox(); });
-    if (card.hidden) return;
+    if (card.hidden || docked()) return;
     if (!st.card.pinned) hideCard(true); else if (st.card.anchor && st.card.anchor.isConnected) placeCard(st.card.anchor, null);
   }, { passive: true });
   document.addEventListener('mousedown', e => {
     if (st.menu && !st.menu.contains(e.target) && !e.target.closest('[data-export]')) closeMenu();
     if (st.priv && !st.priv.contains(e.target) && !e.target.closest('#privBtn')) closePriv();
-    if (!card.hidden && st.card.pinned && !card.contains(e.target) && !docEl.contains(e.target) && !clist.contains(e.target)) hideCard(true);
+    if (!card.hidden && st.card.pinned && !docked() && !card.contains(e.target) && !docEl.contains(e.target) && !clist.contains(e.target)) hideCard(true);
   });
   let rz = 0;
   window.addEventListener('resize', () => {
     if (sheetOpen() && !narrow()) setSheet(false, true);
-    clearTimeout(rz); rz = setTimeout(() => { hideCard(true); buildMinimap(); if (st.M) updatePanelBtn(); }, 150);
+    clearTimeout(rz); rz = setTimeout(() => {
+      // Turning a phone lays out the text anew. A docked card brings its change back into view.
+      if (docked() && st.card.pinned) select(st.card.id, { card: true, instant: true, flash: false }); else hideCard(true);
+      buildMinimap(); if (st.M) updatePanelBtn();
+    }, 150);
   });
   window.addEventListener('beforeunload', e => { if (S.warnClose && (ta.value.trim() || tb.value.trim())) { e.preventDefault(); e.returnValue = ''; } });
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'system') applyTheme(); });

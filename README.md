@@ -41,7 +41,7 @@ Diffy never receives your text in the first place. All the work happens on your 
 2. Paste the old version into **Original** and the new one into **Revised**. Or drop two files onto the page: the older one becomes the original.
 3. Press **Compare**.
 
-Accept or reject each change, the way you would with tracked changes in Word. A yellow dot marks a change that can alter the meaning.
+Accept or reject each change, the way you would with tracked changes in Word. A yellow dot marks a change that can alter the meaning. On a phone or tablet, the change sits at the bottom of the screen with its buttons under your thumb, and the next one follows by itself.
 
 If the same replacement turns up several times, click it and choose **Next** to read the others in context. Once you decide one, Diffy can offer to do the same for the rest. **Undo** takes back the group and keeps your first choice.
 

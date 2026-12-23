@@ -2,6 +2,16 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.2.3
+
+Reviewing on a phone or tablet takes half the taps, and Compare returns to where you were reading. What Diffy finds is unchanged: every comparison gives exactly the result it gave before.
+
+- **Review with one thumb.** On phones and tablets, and in a very narrow window, the change you are on now sits at the bottom of the screen with large Accept and Reject buttons, and the text above shows where it is. Decide it and the next open change comes up by itself, with the buttons in the same spot. They wait a moment whenever a change comes up, so a second tap can't decide one you haven't read. It used to take two taps for each change, the second on a card that stood in another place every time. (A tablet with room for the review panel beside the text shows that, as before.)
+- **The next change comes with its card.** With the review panel closed, or in a narrow window, going to the next change brings up a card to decide it. The card often didn't come when the mouse rested on the text, the change was far away or its card was open already.
+- **Undo takes you back.** After you press A or R, Ctrl+Z returns to the change it undoes, unless you have gone elsewhere since.
+- **Compare keeps your place.** Go back to Edit, press Compare again, and the text is where you left it instead of at the top.
+- **Changes hidden by filters.** Click one, press A or R, and Diffy goes on to the next change after it, no longer back to the first.
+
 ## 1.2.2
 
 Diffy is faster with long texts, keeps your place, and moves more smoothly. What it finds is unchanged: every comparison gives exactly the result it gave before.
