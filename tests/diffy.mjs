@@ -1,6 +1,7 @@
 // Loads the engine straight out of diffy.html, so the tests always run the code that ships.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
 
 // Browsers hash and run the script as parsed, after every CRLF or lone CR has become LF.
 export const html = readFileSync(new URL('../diffy.html', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
@@ -68,20 +69,19 @@ class DOMParser {
 }
 const files = script.indexOf('/* ---------- files ---------- */'), filesEnd = script.indexOf('async function loadFile(');
 if (files < 0 || filesEnd < 0) throw new Error('diffy.html: the file reader was not found');
-const Files = new Function('DOMParser', script.slice(files, filesEnd) + '\nreturn { readFile };')(DOMParser);
-// the text the app reads from a file that is opened or dropped: its name and its bytes
-export async function readFile(name, bytes) {
-  return (await Files.readFile({ name, size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) })).text;
-}
-// A zip archive made of the given files, { name: text }, stored as they are. (No compression and no checksums: the
-// reader asks for neither.) A Word or LibreOffice file is such an archive.
-export function zip(parts) {
+export const filesPart = script.slice(files, filesEnd); // every file reader. It uses nothing from the rest of the script
+const Files = new Function('DOMParser', filesPart + '\nreturn { readFile };')(DOMParser);
+// what the app makes of a file that is opened or dropped, from its name and its bytes: { text, enc }, and for a PDF warnings
+export const openFile = (name, bytes, current) => Files.readFile({ name, size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) }, current);
+export const readFile = async (name, bytes) => (await openFile(name, bytes)).text;
+// Minimal Word or LibreOffice archive, stored or deflated. The reader doesn't need checksums.
+export function zip(parts, compressed = false) {
   const enc = new TextEncoder(), body = [], dir = [];
   const u16 = n => [n & 255, n >> 8 & 255], u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24];
   let at = 0;
   for (const [name, text] of Object.entries(parts)) {
-    const n = enc.encode(name), d = enc.encode(text);
-    const head = [...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(d.length), ...u32(d.length), ...u16(n.length), ...u16(0)];
+    const n = enc.encode(name), raw = enc.encode(text), d = compressed ? deflateRawSync(raw) : raw;
+    const head = [...u16(20), ...u16(0), ...u16(compressed ? 8 : 0), ...u16(0), ...u16(0), ...u32(0), ...u32(d.length), ...u32(raw.length), ...u16(n.length), ...u16(0)];
     body.push(Uint8Array.from([0x50, 0x4B, 3, 4, ...head]), n, d);
     dir.push(Uint8Array.from([0x50, 0x4B, 1, 2, ...u16(20), ...head, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(at)]), n);
     at += 30 + n.length + d.length;
@@ -113,14 +113,14 @@ export function random(seed) {
 // The button "Try an example" (loadExample) and the line beside Compare (updateLive, as liveLine: what it shows is in
 // live.innerHTML) are cut out with them, and so is what a box does with an edit once it is made (boxInput, the page's
 // own input listener: its textChanged only counts the edit here, and leaves the comparing to the test).
-const DECISION_PARTS = ['pl', 'boxOf', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'historyNote', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'incoming', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'boxInput', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'TIER_CATS', 'presetHidden', 'computeVis', 'pendingTwins', 'nextTwin', 'dropToast', 'reviewDone', 'nextOpen', 'act', 'moveOn', 'bulk', 'clearDecisions', 'decide', 'offerTwins', 'followGroup', 'undoToast', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'unseen', 'pct', 'visible'];
+const DECISION_PARTS = ['pl', 'boxOf', 'DEF', 'engineOpts', 'sameOpts', 'withDecisions', 'snapshot', 'yourDec', 'historyNote', 'startOver', 'setTexts', 'typedOver', 'boxBefore', 'untouched', 'incoming', 'setBox', 'edited', 'noteOf', 'freshEdits', 'sure', 'noteEdit', 'boxEdit', 'boxInput', 'swapTexts', 'putState', 'lostText', 'replaced', 'onSetting', 'remap', 'ensureModel', 'TIER_CATS', 'presetHidden', 'computeVis', 'pendingTwins', 'nextTwin', 'dropToast', 'reviewDone', 'nextOpen', 'act', 'moveOn', 'bulk', 'clearDecisions', 'decide', 'offerTwins', 'followGroup', 'undoToast', 'undo', 'redo', 'EX_A', 'EX_B', 'loadExample', 'LIVE_MAX', 'inPart', 'unseen', 'pct', 'visible'];
 const CALLED = ['ensureModel', 'presetHidden', 'computeVis', 'pendingTwins', 'nextTwin', 'act', 'bulk', 'decide', 'undo', 'redo', 'clearDecisions', 'setTexts', 'typedOver', 'boxEdit', 'boxInput', 'noteEdit', 'swapTexts', 'onSetting', 'loadExample', 'liveLine'];
 function cutOut(name) {
   const m = new RegExp('^(?:function ' + name + '\\b|const ' + name + ' = )', 'm').exec(script);
   if (!m) return '';
   if (script.startsWith('const', m.index)) return script.slice(m.index, script.indexOf(';\n', m.index) + 1); // TIER_CATS spans several lines
-  // to the brace that closes the function, past strings and comments
-  for (let j = script.indexOf('{', m.index), depth = 0, q = null; j < script.length; j++) {
+  // from the brace after the parameters to the one that closes the function, past strings and comments
+  for (let j = script.indexOf(') {', m.index) + 2, depth = 0, q = null; j < script.length; j++) {
     const c = script[j];
     if (q) { if (c === '\\') j++; else if (c === q) q = null; continue; }
     if (c === '/' && script[j + 1] === '/') { j = script.indexOf('\n', j); continue; }
@@ -146,7 +146,7 @@ export function decisions() {
     '  env.toasts.push(m); };\n' + DECISION_PARTS.map(cutOut).join('\n') + '\n' + cutOut('updateLive').replace(/^function updateLive\b/, 'function liveLine') +
     '\nObject.assign(S, JSON.parse(JSON.stringify(DEF)));\nreturn { untouched: typeof untouched === "object" ? untouched : undefined, ' + CALLED.map(n => n + ': typeof ' + n + ' === "function" ? ' + n + ' : undefined').join(', ') + ' };');
   const env = {
-    st: { version: 1, M: null, dec: new Map(), undo: [], redo: [], cur: -1, listLimit: 400, screen: 'compose', pendNew: true, lastDoc: 'inline', names: { a: '', b: '' }, loaded: { a: '', b: '' } },
+    st: { version: 1, M: null, dec: new Map(), undo: [], redo: [], cur: -1, listLimit: 400, screen: 'compose', pendNew: true, lastDoc: 'inline', names: { a: '', b: '' }, loaded: { a: '', b: '' }, warnings: { a: [], b: [] } },
     S: {}, ta: { value: '' }, tb: { value: '' }, live: { innerHTML: '' }, toasts: [], onScreen: [],
   };
   // set(a, b): the boxes typed into, each box that changes as one edit, which the page notes as it is typed (noteEdit)

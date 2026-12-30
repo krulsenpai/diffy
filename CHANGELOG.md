@@ -2,6 +2,44 @@
 
 Diffy cannot check for updates, so this page is where you find out what changed. Press `?` inside Diffy to see which version you have.
 
+## 1.3.0
+
+**Diffy now opens PDFs.** Drop in two PDFs, or compare a Word draft with the PDF you’ve been asked to sign. The whole app still fits in one file and works offline.
+
+Diffy joins lines back into paragraphs and reads repeated headers and footers once. In one test, we compared a Word document with a 137-page PDF made from it. Diffy showed **9,186 changes** with the extracted text and **31** when we opened the PDF directly.
+
+### Tables and forms
+
+Diffy can now spot a $500 payment moving from Debit to Credit, even when a label spans two columns or a PDF has form fields above and below the table. In the comparison, a bar (`|`) separates table cells or a form label from its answer. Two slashes (`//`) mark a blank line inside a cell.
+
+In PDF forms, Diffy matches checkboxes to their rows, keeps printed amounts beside them in their columns and shows when a field has been cleared. If a list or dropdown stores a code for a choice, you can see both the label and the code, as in **Accept (A)**. If the dropdown shows a different answer from the one it saved, Diffy puts the saved choice in square brackets.
+
+**Double-check important amounts in the PDF.** In a printed form or a table with missing headings, Diffy can miss a move even when it reads every word.
+
+If Diffy can’t read a symbol beside a price, it keeps the digits it can read. For a missing plus or minus sign, Diffy checks the PDF’s alternate text against the readable characters. It can also recognize simple drawn signs. If the drawing is unclear, a label such as `[sign #33?]` keeps different symbols distinguishable. Check the amount on the page Diffy names. Diffy can’t read words in pictures. When it detects missing text or can’t tell where a value belongs, it lists the pages to check in the editor, the results and the downloaded redline.
+
+### Reviewing changes
+
+- If only one draft has clause numbers, you can accept or reject them together as one **Numbering** change. Dates under a heading such as **Tenancy dates** stay separate even when there’s no blank line below the heading.
+- Hover over a change to see **Accept** and **Reject** beside the line you’re reading. The card stays out of the way when you select text or point at blank space.
+- After you reset your settings, `A` and `R` can no longer accept or reject a hidden change.
+- In pasted tables, ⇥ marks a tab. You can accept a row move and reject a change to a payment’s sign, or do the opposite. The sign and amount stay in the same cell in Final and in both text downloads.
+- If you edit either draft and a tab moves a value into a different column, Diffy clears the earlier decision and tells you. If `$500` in Debit becomes `$600` in Credit, you can review the amount and its new column together.
+- Once you’ve decided every change, **Final** and both text downloads use the same paragraph breaks, regardless of your earlier choice for undecided changes.
+- Diffy keeps both ends of bold or italic text together in Markdown, including when the emphasis moves or ends beside a web address.
+- The category counts now include each change just once per category, even when two warnings explain it.
+
+### Other fixes
+
+- Diffy keeps the columns in nested Word and LibreOffice tables. It follows grouped headings in Word and counts repeated empty cells and cells that span several rows in LibreOffice.
+- Diffy keeps tally marks such as `||` at the end of a table row. In PDF forms, a lone `|` above another answer marks an empty row. Diffy shows a bar you typed there as `\|`.
+- You can review payments separately in pasted tables, even when several rows have the same label.
+- Diffy shows when a Word link points to a different section of the same web page, including links saved as simple fields.
+- Diffy flags a link that switches between HTTPS and HTTP even when the address you see stays the same. **Meaning only** also shows changes like `/Pay` to `/pay` in a web address.
+- Long documents load faster in Chrome and Edge.
+- If you open two files and one fails, Diffy tells you which one and what to try next.
+- Diffy asks the browser to disable writing suggestions and automatic translation in both drafts.
+
 ## 1.2.3
 
 Reviewing on a phone or tablet takes half the taps, and Compare returns to where you were reading. What Diffy finds is unchanged: every comparison gives exactly the result it gave before.

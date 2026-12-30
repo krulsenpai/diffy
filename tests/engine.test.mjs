@@ -3,12 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { html, script, cspHash, scriptHash, Engine as E, newEngine, EX_A, EX_B, random, readFile, zip, decisions } from './diffy.mjs';
+import { html, script, cspHash, scriptHash, Engine as E, newEngine, EX_A, EX_B, random, readFile, openFile, zip, decisions } from './diffy.mjs';
+import { drawn, words } from './pdf-make.mjs';
 
 const file = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 
-const acceptAll = M => E.merge(M, () => true, true);
-const rejectAll = M => E.merge(M, () => false, false);
+const acceptAll = M => E.merge(M, () => true);
+const rejectAll = M => E.merge(M, () => false);
 const label = h => h.sub + (h.flags.length ? ' [' + h.flags.join(', ') + ']' : '');
 const labels = M => M.order.map(id => label(M.hunks[id]));
 const renderAll = M => { E.renderUnified(M, { markup: true }); E.renderSplit(M, { markup: true }); E.critic(M, null); };
@@ -49,12 +50,13 @@ test('nothing in the app is a clickable link', () => {
 
 test('the browser is asked not to remember the texts, and writing assistants and translators to leave them alone', () => {
   // without autocomplete="off" the browser filled both boxes again after Back, and kept them to restore the tab
+  // without writingsuggestions="false" Edge can send the text of a box to Microsoft, to guess the next words
   for (const id of ['ta', 'tb']) {
     const tag = new RegExp('<textarea id="' + id + '"[^>]*>').exec(html)[0];
-    for (const at of ['autocomplete="off"', 'spellcheck="false"', 'data-gramm="false"', 'data-gramm_editor="false"', 'data-enable-grammarly="false"', 'data-lt-active="false"']) assert.ok(tag.includes(at), id + ': ' + at);
+    for (const at of ['autocomplete="off"', 'spellcheck="false"', 'writingsuggestions="false"', 'data-gramm="false"', 'data-gramm_editor="false"', 'data-enable-grammarly="false"', 'data-lt-active="false"']) assert.ok(tag.includes(at), id + ': ' + at);
   }
   // every place that shows the texts, or the names of their files, and the redline page Diffy exports
-  for (const id of ['topMid', 'nameA', 'nameB', 'dscroll', 'clist', 'hcard', 'toasts']) assert.match(html, new RegExp('id="' + id + '"[^>]*translate="no"'), id);
+  for (const id of ['ta', 'tb', 'topMid', 'nameA', 'nameB', 'dscroll', 'clist', 'hcard', 'toasts']) assert.match(html, new RegExp('id="' + id + '"[^>]*translate="no"'), id);
   assert.ok(script.includes('<!doctype html><html lang="en" data-theme="light" translate="no">'), 'the exported redline');
 });
 
@@ -69,12 +71,17 @@ test('the marks keep their colours on paper, in Diffy and in the exported redlin
 });
 
 test('printing uses the light palette whatever the theme', () => {
-  // the print rules must outrank the hand-picked dark theme, :root[data-oled][data-theme="dark"], and set the text colour again
-  const print = /@media print\{\s*(?:\/\*[\s\S]*?\*\/\s*)?(:root\S*)\{([^}]*)\}/.exec(html);
-  assert.ok(print, 'a palette inside @media print');
-  assert.ok((print[1].match(/:root/g) || []).length >= 3, 'a selector at least as specific as the dark theme rules');
-  const light = /:root\{([^}]*)\}/.exec(html)[1], val = (css, name) => new RegExp(name + ':([^;]+)').exec(css)[1];
-  for (const name of ['--bg', '--tx', '--del', '--ins', '--mv', '--flag']) assert.equal(val(print[2], name), val(light, name), name);
+  const css = html.split('<style>')[1].split('</style>')[0];
+  // Printing inherits :root. Neither the system preference nor a manual choice may override it.
+  const palette = /:root\{([^}]*)\}/.exec(css)[1];
+  assert.match(palette, /color-scheme:light/);
+  assert.match(css, /@media print\{/);
+  const paper = css.replace(/@media screen[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
+  assert.doesNotMatch(paper, /data-theme|data-oled|color-scheme:dark/);
+  for (const name of ['--bg', '--tx', '--del', '--ins', '--mv', '--flag']) {
+    const rule = new RegExp(name + ':([^;]+)', 'g');
+    assert.deepEqual(paper.match(rule), [palette.match(rule)[0]], name);
+  }
 });
 
 test('the built-in example is classified as expected', () => {
@@ -172,7 +179,7 @@ test('with any mix of decisions, the Final text holds the words that were chosen
     const dec = new Map();
     for (const id of M.order) { const r = rnd(); if (r < 0.4) dec.set(id, 'acc'); else if (r < 0.8) dec.set(id, 'rej'); }
     for (const pend of [true, false]) {
-      const isNew = h => dec.has(h.id) ? dec.get(h.id) === 'acc' : pend, out = E.merge(M, isNew, pend), chosen = [];
+      const isNew = h => dec.has(h.id) ? dec.get(h.id) === 'acc' : pend, out = E.merge(M, isNew), chosen = [];
       for (const e of M.entries) {
         if (e.mv && (e.mv === 'dst') !== isNew(M.hunks[e.m])) continue; // moved text stands at one of its two places
         const side = e.k === '=' ? 'b' : (e.k === '~' ? isNew(M.hunks[e.h]) : e.k === '+') ? 'b' : 'a';
@@ -192,7 +199,7 @@ test('CriticMarkup with every change decided is just the merged text', () => {
   for (let run = 0; run < 500; run++) {
     const { a, b, opt } = randomPair(rnd), M = E.compare(a, b, opt);
     const dec = new Map(M.hunks.map(h => [h.id, rnd() < 0.5 ? 'acc' : 'rej']));
-    assert.equal(E.critic(M, h => dec.get(h.id)), E.merge(M, h => dec.get(h.id) === 'acc', true), 'run ' + run);
+    assert.equal(E.critic(M, h => dec.get(h.id)), E.merge(M, h => dec.get(h.id) === 'acc'), 'run ' + run);
   }
 });
 
@@ -277,7 +284,7 @@ test('a comparison made after counting the words comes out exactly as one made w
     list: labels(M), stats: { ...M.stats, ms: 0 },
     inline: X.renderUnified(M, { markup: true }), split: X.renderSplit(M, { markup: true }),
     critic: X.critic(M, h => h.ord % 3 === 0 ? 'acc' : h.ord % 3 === 1 ? 'rej' : null),
-    final: [true, false].map(pend => X.merge(M, h => h.ord % 3 === 0 ? true : h.ord % 3 === 1 ? false : pend, pend)),
+    final: [true, false].map(pend => X.merge(M, h => h.ord % 3 === 0 ? true : h.ord % 3 === 1 ? false : pend)),
   });
   const count = (text, opt, where) => {
     const D = fresh._t.parseDoc(text, opt);
@@ -357,6 +364,88 @@ test('a phrase that was added or removed is marked in one piece, not word by wor
   assert.match(split, /<ins class="i">quietly and calmly<\/ins>/);
 });
 
+test('Markdown pairs nested marks without crossing different delimiters', () => {
+  const pairs = s => E._t.parseDoc(s, { markdown: true }).toks.map(t => t.pair ?? -1);
+  assert.deepEqual(pairs('*a *b* c*'), [6, -1, 4, -1, 2, -1, 0, -1]);
+  assert.deepEqual(pairs('*a **b* c**'), [4, -1, -1, -1, 0, -1, -1, -1]);
+  assert.ok(pairs('*a_ '.repeat(12000)).every(p => p === -1));
+});
+
+test('changing the spelling of paired Markdown marks never leaves half a pair', () => {
+  for (const n of [1, 2, 3]) for (const inner of ['important', 'First sentence. Second sentence.']) {
+    const wrap = c => 'This is ' + c.repeat(n) + inner + c.repeat(n) + '.';
+    const a = wrap('*'), b = wrap('_'), M = E.compare(a, b);
+    assert.deepEqual(labels(M), ['Markup style']);
+    assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
+    assert.equal((E.renderUnified(M, { markup: true }).match(/data-h="0"/g) || []).length, 2);
+  }
+  const M = E.compare('The **old** and **late** fees.', 'The __old__ and __late__ fees.');
+  assert.equal(M.order.length, 2);
+  assert.equal(E.merge(M, h => h.ord === 0), 'The __old__ and **late** fees.');
+});
+
+test('both emphasis marks stay together when words next to either mark also change', () => {
+  for (const n of [1, 2, 3]) for (const reverse of [false, true]) {
+    const old = '*'.repeat(n), fresh = '_'.repeat(n);
+    const text = (verb, mark, noun, when) => 'Please ' + verb + ' ' + mark + noun + mark + ' ' + when + ' as agreed.';
+    const a = text('pay', old, 'rent', 'today'), b = text('settle', fresh, 'fees', 'tomorrow');
+    const M = reverse ? E.compare(b, a) : E.compare(a, b);
+    const style = M.order.map(id => M.hunks[id]).find(h => h.sub === 'Markup style');
+    assert.ok(style);
+    assert.equal(E.merge(M, h => (h === style) !== reverse), text('pay', fresh, 'rent', 'today'));
+    assert.equal(E.merge(M, h => (h !== style) !== reverse), text('settle', old, 'fees', 'tomorrow'));
+    for (let mask = 0; mask < 2 ** M.order.length; mask++) {
+      const take = h => !!(mask & 1 << h.ord), result = E.merge(M, take);
+      assert.match(result, / ([*_]+)(rent|fees)\1 /);
+      assert.equal(E.critic(M, h => take(h) ? 'acc' : 'rej'), result);
+    }
+  }
+});
+
+test('emphasis that moves or changes extent stays paired under every combination of decisions', () => {
+  const pairs = [
+    ['Please **pay** rent today.', 'Please pay fees __today__.'],
+    ['Please **pay** rent today.', 'Please __pay rent__ today.'],
+    ['Please **pay rent. Sign** today.', 'Please pay __rent. Sign today__.'],
+    ['Please **pay rent. Sign** today.', 'Please __pay rent__. Sign today.'],
+    ['We **pay** by Friday.', 'We __pay__ and __sign__ by Friday.'],
+  ];
+  for (const n of [1, 2, 3]) for (const [x, y] of pairs) for (const same of [false, true]) {
+    const a = x.replaceAll('**', '*'.repeat(n)), b = y.replaceAll('__', (same ? '*' : '_').repeat(n));
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const M = E.compare(from, to);
+      assert.equal(acceptAll(M), to); assert.equal(rejectAll(M), from);
+      assert.ok(M.order.length < 10);
+      for (let mask = 0; mask < 2 ** M.order.length; mask++) {
+        const take = h => !!(mask & 1 << h.ord), result = E.merge(M, take);
+        for (const ch of ['*', '_']) assert.equal((result.split(ch.repeat(n)).length - 1) % 2, 0, result);
+        assert.equal(E.critic(M, h => take(h) ? 'acc' : 'rej'), result);
+      }
+    }
+  }
+});
+
+test('a bare web address inside emphasis ends before its closing mark and keeps literal path characters', () => {
+  for (const scheme of ['HTTPS', 'https', 'HtTp']) for (const n of [1, 2, 3]) {
+    const url = scheme + '://example.org/Pay_a*b';
+    const draft = mark => 'Read ' + mark + 'this ' + url + mark + ' now.';
+    const a = draft('*'.repeat(n)), b = draft('_'.repeat(n)), M = E.compare(a, b);
+    assert.deepEqual(labels(M), ['Markup style']);
+    assert.equal(E.merge(M, h => h.flags.length > 0), a); assert.equal(acceptAll(M), b);
+    for (const t of [a, b]) {
+      const change = E.compare(t, t.replace('Pay', 'pay'));
+      assert.ok(change.order.some(i => change.hunks[i].flags.includes('link')));
+    }
+    for (const suffix of ['__', '**']) {
+      const literal = url + suffix;
+      for (const markdown of [true, false]) {
+        const words = E._t.parseDoc('Read ' + literal + ' now.', { markdown }).toks.map(t => t.t);
+        assert.ok(words.includes(literal));
+      }
+    }
+  }
+});
+
 test('a change that only removes or only adds words says so in its class', () => {
   const cls = (a, b) => /<span class="(h [^"]*)"/.exec(E.renderUnified(E.compare(a, b, {}), {}))[1].split(' ');
   assert.ok(cls('The big cat sat.\n', 'The cat sat.\n').includes('od'));
@@ -414,7 +503,7 @@ test('an edit made to moved text is a change of its own, decided apart from the 
   const M = E.compare(EX_A, EX_B, {}), mv = M.hunks.find(h => h.kind === 'move'), ed = M.hunks[M.order[M.order.indexOf(mv.id) + 1]];
   assert.deepEqual([label(mv), label(ed), ed.finfo[0][1]], ['Sentence moved & edited', 'Reworded [number]', '“4” → “14”']);
   // the move decides where the sentence stands, the edit what its date is
-  const end = (m, e) => E.merge(M, h => h === mv ? m : h === ed ? e : true, true).trim().split('\n').pop();
+  const end = (m, e) => E.merge(M, h => h === mv ? m : h === ed ? e : true).trim().split('\n').pop();
   const meeting = n => 'A public meeting is scheduled for March ' + n + ', and everyone is welcome to attend.', rest = 'The committee will not approve the funding unless the community supports it. Volunteers have already offered to paint the railings.';
   assert.equal(end(true, true), meeting(14) + ' ' + rest);
   assert.equal(end(true, false), meeting(4) + ' ' + rest);
@@ -496,6 +585,116 @@ test('inline: the space in front of a move, or of a respelled word, stays outsid
   assert.match(html, /expect the <span class="h c-spelling [^"]*"[^>]*><del class="d">colo<\/del>/);
 });
 
+function ledger(down, entry) {
+  const line = 'Quarterly bicycle storage ' + entry;
+  const rest = ['Office supplies\t80', 'Printing and postage\t60', 'Utilities\t45'];
+  return ['Item\tDebit\tCredit', ...(down ? [...rest, line] : [line, ...rest])].join('\n');
+}
+
+test('a moved row keeps the chosen column when its preceding word is decided separately', () => {
+  const row = (word, tabs, down) => ledger(down, word + tabs + '500');
+  for (const gap of ['\t', ' ']) for (const reverse of [false, true]) {
+    const src = row('rent', gap, false), dst = row('fee', '\t\t', true);
+    const M = reverse ? E.compare(dst, src) : E.compare(src, dst);
+    assert.equal(M.order.length, 2);
+    const move = M.hunks.find(h => h.kind === 'move');
+    assert.ok(move);
+    for (const down of [false, true]) for (const fee of [false, true]) {
+      const pick = h => (h === move ? down : fee) !== reverse;
+      const expected = row(fee ? 'fee' : 'rent', down ? '\t\t' : gap, down);
+      assert.equal(E.merge(M, pick), expected);
+      assert.equal(E.critic(M, h => pick(h) ? 'acc' : 'rej'), expected);
+    }
+  }
+});
+
+test('a moved cell keeps its separator exactly once, independently of its first word or symbol', () => {
+  const row = (down, gap, value) => ledger(down, 'rent' + gap + value + '\tDue');
+  for (const [old, next] of [
+    ['500', '-500'], ['500', '+500'], ['500', '−500'], ['$500', '-$500'],
+    ['500', 'USD 500'], ['500', '(500)'], ['500', '**500**'], ['500', '600'],
+    ['USD 500', 'EUR 600'], ['paid', 'partly paid'], ['500', '500 USD'],
+  ]) for (const [before, gap] of [['\t', '\t'], ['\t', '\t\t'], ['\t', ' \t\t '], [' ', '\t\t']]) for (const reverse of [false, true]) {
+    const a = row(false, before, old), b = row(true, gap, next);
+    const m = reverse ? E.compare(b, a) : E.compare(a, b);
+    const move = m.hunks.find(h => h.kind === 'move');
+    assert.ok(move, JSON.stringify([old, next, gap]));
+    // Build the answer from cells, without using the comparison as an oracle.
+    for (const down of [true, false]) for (const edit of [true, false]) {
+      const pick = h => (h === move ? down : edit) !== reverse;
+      const expected = row(down, down ? gap : before, edit ? next : old);
+      assert.equal(E.merge(m, pick), expected);
+      assert.equal(E.critic(m, h => pick(h) ? 'acc' : 'rej'), expected);
+    }
+  }
+});
+
+test('three decisions keep the label, the position of a cell and its contents independent', () => {
+  const row = (down, fee, value) => ledger(down, (fee ? 'fee' : 'rent') + (down ? '\t\t' : '\t') + value);
+  for (const next of ['USD 500', '-500', '500.00', '600']) for (const reverse of [false, true]) {
+    const a = row(false, false, '500'), b = row(true, true, next);
+    const m = reverse ? E.compare(b, a) : E.compare(a, b);
+    const changes = m.order.map(i => m.hunks[i]), move = changes.find(h => h.kind === 'move');
+    const label = changes.find(h => h !== move && h.a.some(i => m.A.toks[i].t === (reverse ? 'fee' : 'rent')));
+    assert.ok(move && label); assert.equal(changes.length, 3);
+    for (const down of [false, true]) for (const fee of [false, true]) for (const value of [false, true]) {
+      const pick = h => (h === move ? down : h === label ? fee : value) !== reverse;
+      const dec = h => pick(h) ? 'acc' : 'rej', expected = row(down, fee, value ? next : '500');
+      assert.equal(E.merge(m, pick), expected);
+      assert.equal(E.critic(m, dec), expected);
+      for (const draw of [E.renderUnified, E.renderSplit]) {
+        assert.deepEqual((draw(m, { dec }).match(/⇥+/g) || []).sort(), ['⇥', '⇥⇥']);
+      }
+    }
+  }
+});
+
+test('editing adjacent values in a moved row cannot carry a sign across a cell boundary', () => {
+  const row = (down, debit, credit) => ledger(down, 'rent\t' + (debit ? '500 USD' : 'USD -500') + '\t' + (credit ? '-100' : '100'));
+  const m = E.compare(row(false, false, false), row(true, true, true));
+  assert.equal(m.order.length, 3);
+  for (const draw of [E.renderUnified, E.renderSplit]) assert.doesNotMatch(draw(m, {}), /⇥/);
+  for (const down of [false, true]) for (const debit of [false, true]) for (const credit of [false, true]) {
+    const pick = h => h.kind === 'move' ? down : h.sub === 'Sign added' ? credit : debit;
+    assert.equal(E.merge(m, pick), row(down, debit, credit));
+    assert.equal(E.critic(m, h => pick(h) ? 'acc' : 'rej'), row(down, debit, credit));
+  }
+});
+
+test('filling an empty cell in a moved row leaves the next cell in place', () => {
+  const row = (down, fill) => ledger(down, 'rent\t' + (fill ? '40' : '') + '\t$500');
+  for (const reverse of [false, true]) {
+    const m = E.compare(row(reverse, reverse), row(!reverse, !reverse));
+    assert.equal(m.order.length, 2);
+    for (const down of [false, true]) for (const fill of [false, true]) {
+      const pick = h => (h.kind === 'move' ? down : fill) !== reverse;
+      assert.equal(E.merge(m, pick), row(down, fill));
+      assert.equal(E.critic(m, h => pick(h) ? 'acc' : 'rej'), row(down, fill));
+    }
+  }
+});
+
+test('a tab added before, inside or after a replacement shows with that change in both marked views', () => {
+  for (const [x, y] of [['500', '600'], ['DUE', 'Due'], ['colour', 'color']]) {
+    const row = s => 'Item\tDebit\tCredit\nRent\t' + s + '\tPaid';
+    const a = row(x), b = row(y);
+    for (const render of [E.renderUnified, E.renderSplit]) {
+      const marks = M => [...render(M, {}).matchAll(/class="wsm">([^<]+)</g)].map(m => m[1]);
+      assert.deepEqual(marks(E.compare(a, b)), []);
+      for (const moved of [row('\t' + y), row(y + '\t')]) for (const [old, revised] of [[a, moved], [moved, a]]) {
+        const M = E.compare(old, revised);
+        // A separator after a case-only edit has its own spacing decision.
+        assert.equal(M.order.length, x === 'DUE' && moved === row(y + '\t') ? 2 : 1);
+        assert.ok(marks(M).join(' ').includes('⇥⇥'), render(M, {}));
+        assert.equal(acceptAll(M), revised); assert.equal(rejectAll(M), old);
+        assert.equal(E.critic(M, () => 'acc'), revised);
+        assert.equal(E.critic(M, () => 'rej'), old);
+      }
+      assert.ok(marks(E.compare(row('500\t100'), row('600\t\t200'))).join(' ').includes('⇥⇥'));
+    }
+  }
+});
+
 test('a change is first marked where its words are, in every view, on random edits', () => {
   const rnd = random(2024);
   for (let run = 0; run < 1000; run++) {
@@ -525,6 +724,27 @@ test('a.m. and p.m. are part of the time', () => {
 
 test('an address with digits in it is a link, not a number', () => {
   assert.deepEqual(read('See https://example.com/terms for details.', 'See https://example.com/terms-2026 for details.'), ['Reworded [link]']);
+});
+
+test('case matters in a bare link path, query or fragment', () => {
+  const link = part => 'See https://example.org/' + part + ' for details.';
+  for (const part of ['Pay', 'bill?account=A1', 'terms#Section']) {
+    const M = E.compare(link(part), link(part.toLowerCase()));
+    assert.deepEqual(M.hunks[M.order[0]].flags, ['link']);
+    assert.equal(rejectAll(M), link(part)); assert.equal(acceptAll(M), link(part.toLowerCase()));
+  }
+  assert.deepEqual(flagsOf(link('Pay'), link('Pay').replace('example', 'EXAMPLE')), []);
+});
+
+test('a web address stays one link with any capitalization of its protocol', () => {
+  for (const protocol of ['HTTP', 'Https', 'hTtP', 'HTTPS']) for (const part of ['/Pay', '?bill=A1', '#Section']) {
+    const url = protocol + '://example.org' + part, a = 'See ' + url + ' for details.';
+    const M = E.compare(a, a.replace(part, part.toLowerCase()));
+    assert.equal(M.order.length, 1);
+    assert.deepEqual(M.hunks[M.order[0]].flags, ['link']);
+    assert.ok(M.A.toks.some(t => t.t === url));
+    assert.deepEqual(flagsOf(a, a.replace(protocol, protocol.toLowerCase()).replace('example', 'EXAMPLE')), []);
+  }
 });
 
 test('the same amount written another way is a number format, with words or symbols', () => {
@@ -563,7 +783,7 @@ test('a clause moved inside a sentence is one change in word order', () => {
   assert.equal(rejectAll(M), a);
   // each change can still be decided on its own
   const order = M.hunks.find(h => h.cat === 'order');
-  assert.equal(E.merge(M, h => h === order, false), 'the board approved the budget on Monday.\n');
+  assert.equal(E.merge(M, h => h === order), 'the board approved the budget on Monday.\n');
 });
 
 test('a sentence replaced word for word is called rewritten', () => {
@@ -617,7 +837,7 @@ test('a clause added to a numbered text is one addition and one renumbering', ()
     assert.equal(acceptAll(M), numbered(withNew, fmt) + '\n', where);
     assert.equal(rejectAll(M), numbered(CLAUSES, fmt) + '\n', where);
     // taking the new clause while leaving the old numbers is possible, and gives what it says
-    assert.equal(E.merge(M, x => x !== h, false), numbered(withNew, fmt).replace(fmt(3), fmt(2)).replace(fmt(4), fmt(3)).replace(fmt(5), fmt(4)) + '\n', where);
+    assert.equal(E.merge(M, x => x !== h), numbered(withNew, fmt).replace(fmt(3), fmt(2)).replace(fmt(4), fmt(3)).replace(fmt(5), fmt(4)) + '\n', where);
   }
 });
 
@@ -631,12 +851,114 @@ test('a figure is not taken for a clause number', () => {
   assert.deepEqual(read('3.1 The Supplier shall deliver the Goods.', '4.1 The Supplier shall deliver the Goods.'), ['Reworded [number]']);
 });
 
+test('tenancy dates stay separate when clause numbers are accepted or rejected', () => {
+  const clauses = CLAUSES.slice(0, 3);
+  const draft = (numbered, dates) => clauses.map((s, i) => (numbered ? (i + 1) + '. ' : '') + s)
+    .concat('Dates', (dates[0] || '') + 'Start of tenancy', (dates[1] || '') + 'End of tenancy').join('\n\n') + '\n';
+  for (const markdown of [true, false]) for (const dates of [['01.01.24 ', '01.01.25 '], ['1.1.24 ', '1.1.25 '], ['12.11.24 ', '12.11.25 ']]) {
+    const a = draft(false, []), b = draft(true, dates);
+    for (const reverse of [false, true]) {
+      const M = E.compare(reverse ? b : a, reverse ? a : b, { markdown }), changes = M.order.map(id => M.hunks[id]);
+      assert.equal(changes.length, 3);
+      assert.equal(changes[0].places, 3);
+      assert.deepEqual(changes.slice(1).map(h => h.flags), [['number'], ['number']]);
+      assert.equal(E.merge(M, h => !!h.numbering === reverse), draft(false, dates));
+      assert.equal(E.merge(M, h => !!h.numbering !== reverse), draft(true, []));
+      assert.equal(E.merge(M, h => (h === changes[1]) !== reverse), draft(false, dates.slice(0, 1)));
+    }
+  }
+  // A run of genuine subclauses can cross from one digit to two.
+  const M = E.compare(clauses.join('\n\n'), numbered(clauses, n => '5.4.' + (8 + n)));
+  assert.deepEqual(labels(M), ['Numbering']);
+  assert.equal(M.hunks[M.order[0]].places, 3);
+});
+
+test('an earlier list with the same prefix cannot turn tenancy dates into automatic numbers', () => {
+  const draft = (list, dates) => [list ? '1.1.1 The tenant signs.' : 'The tenant signs.', list ? '1.1.2 The owner pays.' : 'The owner pays.',
+    'Dates', (dates ? '1.1.24 ' : '') + 'Start of tenancy', (dates ? '1.1.25 ' : '') + 'End of tenancy'].join('\n\n');
+  for (const reverse of [false, true]) {
+    const M = E.compare(draft(reverse, reverse), draft(!reverse, !reverse));
+    assert.deepEqual(labels(M), ['Numbering', ...Array(2).fill((reverse ? 'Removed' : 'Added') + ' [number]')]);
+    assert.equal(E.merge(M, h => !!h.numbering === reverse), draft(false, true));
+    assert.equal(E.merge(M, h => !!h.numbering !== reverse), draft(true, false));
+  }
+  const items = Array.from({ length: 18 }, (_, k) => 'The tenant signs item ' + (k + 1) + '.');
+  const M = E.compare(items.join('\n\n'), numbered(items, n => '1.1.' + (n + 7)));
+  assert.deepEqual(labels(M), ['Numbering']); assert.equal(M.hunks[M.order[0]].places, items.length);
+  const nested = '5.4.9 Terms\n\n5.4.9.1 Scope\n\n5.4.9.2 Conditions\n\n5.4.10 Remedies\n\nThe buyer pays.\n\n5.4.11 Notice';
+  assert.deepEqual(read(nested.replace(/^[\d.]+ /gm, ''), nested), ['Numbering']);
+});
+
+test('dates below a heading stay separate even when their years continue the previous clause numbers', () => {
+  for (const year of [10, 24]) for (const heading of ['## Tenancy dates', '## 3.1 Tenancy dates', '<h3>Tenancy dates</h3>', 'Tenancy dates\n===']) {
+    const text = (numbers, dates) => {
+      const prefix = n => '1.1.' + n + ' ';
+      const terms = Array.from({ length: year - 8 }, (_, i) => (numbers ? prefix(i + 8) : '') + 'The tenant signs item ' + (i + 8) + '.');
+      return [...terms, heading, (dates ? prefix(year) : '') + 'Start of tenancy', (dates ? prefix(year + 1) : '') + 'End of tenancy'].join('\n\n');
+    };
+    for (const reverse of [false, true]) {
+      const M = E.compare(text(reverse, reverse), text(!reverse, !reverse));
+      assert.equal(E.merge(M, h => !!h.numbering === reverse), text(false, true));
+      assert.equal(E.merge(M, h => !!h.numbering !== reverse), text(true, false));
+      assert.equal(M.order.filter(id => M.hunks[id].flags.includes('number')).length, 2);
+    }
+  }
+  const outline = '## 5.4.9 Scope\n\n## 5.4.10 Payment\n\n## 5.4.11 Notice';
+  assert.deepEqual(read(outline.replace(/[\d.]+ /g, ''), outline), ['Numbering']);
+});
+
+test('single and blank line breaks put the same boundary between clause numbers and tenancy dates', () => {
+  for (const gap of ['\n', '\n\n']) for (const between of ['\n', '\n\n']) for (const markdown of [true, false]) {
+    const text = (number, dates) => (number ? '1.1.8 ' : '') + 'The tenant signs.\n\n' + (number ? '1.1.9 ' : '') +
+      'The owner pays.\n\nTenancy dates' + gap + (dates ? '1.1.10 ' : '') + 'Start of tenancy' + between + (dates ? '1.1.11 ' : '') + 'End of tenancy';
+    for (const reverse of [false, true]) {
+      const M = E.compare(text(reverse, reverse), text(!reverse, !reverse), { markdown });
+      assert.equal(E.merge(M, h => !!h.numbering === reverse), text(false, true));
+      assert.equal(E.merge(M, h => !!h.numbering !== reverse), text(true, false));
+      assert.equal(M.order.filter(id => M.hunks[id].flags.includes('number')).length, 2);
+    }
+  }
+});
+
 test('a long numbered text with one clause added stays two changes', () => {
   const list = Array.from({ length: 60 }, (_, i) => 'Clause about item ' + (i * 7 % 13) + ' and matter ' + i + ' stays as it was.');
   const longer = list.slice(0, 4).concat('A new clause goes in here.', list.slice(4));
   const M = E.compare(numbered(list, n => n + '.') + '\n', numbered(longer, n => n + '.') + '\n', {});
   assert.deepEqual(labels(M), ['Paragraph added', 'Numbering']);
   assert.equal(M.hunks[M.order[1]].places, 56);
+});
+
+test('a pasted heading separates dates from clauses even without Markdown formatting', () => {
+  for (const markdown of [true, false]) for (const heading of ['## Tenancy dates', 'Tenancy dates', 'Dates', 'Dates of Tenancy']) {
+    const clauses = '1.1.8 The tenant signs.\n\n1.1.9 The owner pays.\n\n';
+    const dates = heading + '\n\n1.1.10 Start of tenancy\n\n1.1.11 End of tenancy';
+    const plain = s => s.replace(/^[\d.]+ /gm, '');
+    const M = E.compare(plain(clauses + dates), clauses + dates, { markdown });
+    assert.equal(E.merge(M, h => !h.numbering), plain(clauses) + dates);
+    assert.equal(M.order.length, 3);
+    const sequence = clauses + '1.1.9.1 Scope\n\nThe buyer pays.\n\n1.1.10 Notice';
+    assert.deepEqual(labels(E.compare(plain(sequence), sequence, { markdown })), ['Numbering']);
+  }
+});
+
+test('clause numbers that only one draft has are one change, as when a Word file meets its own PDF', () => {
+  const plain = CLAUSES.join('\n\n') + '\n', about = M => M.order.map(id => { const h = M.hunks[id]; return [h.sub, h.numbering, h.places, h.tier, h.flags.length]; });
+  for (const fmt of [n => n + '.', n => '1.' + n, n => '1.' + n + '.', n => n + ')', n => '(' + 'abcd'[n - 1] + ')', n => '[' + n + ']']) for (const markdown of [true, false]) {
+    const own = numbered(CLAUSES, fmt) + '\n', where = fmt(2) + (markdown ? '' : ', Markdown off');
+    for (const [a, b, side] of [[plain, own, 'b'], [own, plain, 'a']]) {
+      const M = E.compare(a, b, { markdown });
+      assert.deepEqual(about(M), [['Numbering', side, 4, 'mech', 0]], where);
+      assert.equal(acceptAll(M), b, where); assert.equal(rejectAll(M), a, where);
+    }
+  }
+  // numbers that changed and numbers that were added are two decisions
+  const mixed = ['4. ' + CLAUSES[0], '5. ' + CLAUSES[1], CLAUSES[2], CLAUSES[3]].join('\n\n') + '\n';
+  assert.deepEqual(about(E.compare(mixed, numbered(CLAUSES, n => n + '.') + '\n', {})), [['Numbering', 'both', 2, 'mech', 0], ['Numbering', 'b', 2, 'mech', 0]]);
+  // a clause that moved, and has a number in one draft only, was not edited on the way
+  assert.deepEqual(read(CLAUSES.join('\n\n'), numbered([CLAUSES[3], ...CLAUSES.slice(0, 3)], n => '(' + 'abcd'[n - 1] + ')')).sort(), ['Numbering', 'Paragraph moved']);
+  // the mark of a footnote that was added is no such number, and neither is a word or a figure beside one
+  assert.deepEqual(read('The fee is due.[1] The rent is low. The bill was paid.[2]', 'The fee is due.[1] The rent is low.[2] The bill was paid.[3]'), ['Added', 'Numbering']);
+  assert.deepEqual(read(CLAUSES.slice(0, 2).join('\n\n'), 'Clause 1. ' + CLAUSES[0] + '\n\nClause 2. ' + CLAUSES[1]), ['Added', 'Added']);
 });
 
 /* ---------- changes that are easy to miss ---------- */
@@ -751,6 +1073,23 @@ test('a line break that becomes a paragraph break is a paragraph split', () => {
   assert.equal(sentences('This line of an email\nis hard wrapped at some\ncolumn width. It goes on.\n\nSecond paragraph.'), 3);
 });
 
+test('payment amounts stay separate from added clause numbers and from one another', () => {
+  const terms = ['The vendor must ship.', 'The buyer must pay.', 'The vendor must provide a receipt.'];
+  const draft = (numbered, prices) => terms.map((t, i) => (numbered ? (i + 1) + '. ' : '') + t).concat(
+    ['Payment 1', 'Payment 2'].map((s, i) => s + (prices ? '\t' + prices[i] : ''))).join('\n\n') + '\n';
+  const prices = [500, 600], a = draft(false), b = draft(true, prices);
+  for (const reverse of [false, true]) {
+    const M = reverse ? E.compare(b, a) : E.compare(a, b), changes = M.order.map(id => M.hunks[id]);
+    assert.equal(changes.length, 3);
+    assert.equal(changes[0].places, 3);
+    assert.deepEqual(changes.slice(1).map(h => h.flags), [['number'], ['number']]);
+    assert.equal(E.merge(M, h => !!h.numbering === reverse), draft(false, prices));
+    assert.equal(E.merge(M, h => !!h.numbering !== reverse), draft(true));
+  }
+  assert.deepEqual(read('Payment 1\tMay\t500\nPayment 2\tMay\t600', 'Payment 1\tMay\t550\nPayment 2\tMay\t650'),
+    ['Reworded [number]', 'Reworded [number]']);
+});
+
 test('the page numbers of a contents page are numbering', () => {
   const body = '\nIntroduction\n\nWe begin here.\n\nMethod\n\nWhat we did.\n\nResults\n\nWhat we found.\n';
   const a = 'Contents\n\nIntroduction\t3\n\nMethod\t9\n\nResults\t14\n' + body, b = 'Contents\n\nIntroduction\t3\n\nMethod\t10\n\nResults\t15\n' + body;
@@ -758,6 +1097,10 @@ test('the page numbers of a contents page are numbering', () => {
   assert.deepEqual(labels(M), ['Numbering']);
   assert.equal(M.hunks[M.order[0]].places, 2);
   assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
+  // A page number present only in the contents of one draft is not an automatic clause number.
+  const added = E.compare(a.replace(/\t\d+/g, ''), a);
+  assert.equal(added.order.length, 3);
+  assert.ok(added.order.every(id => !added.hunks[id].numbering));
   // the last column of a price list is not a page number: no line of it is a heading somewhere else
   assert.deepEqual(read('Coffee\t3\n\nTea\t2\n\nCake\t4', 'Coffee\t4\n\nTea\t2\n\nCake\t5'), ['Reworded [number]', 'Reworded [number]']);
 });
@@ -841,8 +1184,8 @@ test('CriticMarkup: taking every suggestion gives the Final text, refusing them 
     if (M.critic) continue; // the drafts already hold CriticMarkup symbols
     const d = h => dec.get(h.id) || null, open = h => !d(h) && !h.layout;
     const cm = E.critic(M, d), where = 'run ' + run + '\n' + cm;
-    assert.equal(take(cm, true), E.merge(M, h => d(h) ? d(h) === 'acc' : true, true), where);
-    assert.equal(take(cm, false), E.merge(M, h => d(h) ? d(h) === 'acc' : !open(h), true), where);
+    assert.equal(take(cm, true), E.merge(M, h => d(h) ? d(h) === 'acc' : true), where);
+    assert.equal(take(cm, false), E.merge(M, h => d(h) ? d(h) === 'acc' : !open(h)), where);
     if (!dec.size) { assert.equal(take(cm, true), b, where); assert.equal(flat(take(cm, false)), flat(a), where); }
   }
 });
@@ -1004,13 +1347,24 @@ const word = (body, more, links) => readFile('test.docx', zip(Object.assign({
   '_rels/.rels': rels([['rId1', 'officeDocument', 'word/document.xml']]), 'word/document.xml': part('document', '<w:body>' + body + '</w:body>'),
   'word/_rels/document.xml.rels': rels(links || []) }, more)));
 
+test('Word: compressed parts keep their text and links whatever the archive order', async () => {
+  const body = p(r('A café. '), '<w:hyperlink r:id="link">' + r('Terms') + '</w:hyperlink>');
+  const parts = {
+    'word/_rels/document.xml.rels': rels([['link', 'hyperlink', 'https://example.org/terms', true]]),
+    'word/document.xml': part('document', '<w:body>' + body + '</w:body>'),
+  };
+  for (const packed of [false, true]) for (const entries of [Object.entries(parts), Object.entries(parts).reverse()]) {
+    assert.equal(await readFile('terms.docx', zip(Object.fromEntries(entries), packed)), 'A café. [Terms](https://example.org/terms)\n');
+  }
+});
+
 test('Word: a table is read row by row', async () => {
   assert.equal(await word(p(r('Before.')) + table([
     [p(r('Variety')), p(r('Wheels')), p(r('Notes'))],
     [p(r('Old Chandler')), p(r('118')), p()],                                                         // an empty cell at the end leaves nothing
     [p(r('Two')) + p(r('paragraphs')), table([[p(r('inner a')), p(r('inner b'))]]), p(r('one'), '<w:r><w:br/></w:r>', r('two'))],
     [p(), p(), p()]]) + p(r('After.'))),
-  'Before.\n\nVariety | Wheels | Notes\n\nOld Chandler | 118\n\nTwo paragraphs | inner a inner b | one two\n\nAfter.\n');
+  'Before.\n\nVariety | Wheels | Notes\n\nOld Chandler | 118\n\nTwo paragraphs | inner a | inner b | one two\n\nAfter.\n');
 });
 
 test('Word: struck-through words and the address of a link are written the Markdown way', async () => {
@@ -1026,6 +1380,25 @@ test('Word: struck-through words and the address of a link are written the Markd
   // so a link that keeps its words and points somewhere else is a flagged change
   const link = to => word(p(r('See the '), '<w:hyperlink r:id="rId7">' + r('Society website') + '</w:hyperlink>', r('.')), null, [['rId7', 'hyperlink', to, true]]);
   assert.deepEqual(labels(E.compare(await link('https://example.org/2026'), await link('https://example.org/2026-revised'), {})), ['Link changed [link]']);
+});
+
+test('Word: the part of an address after # belongs to it, though Word keeps it apart, in a link and in a field', async () => {
+  // (two files whose links differed only there read the same: "No differences")
+  const terms = place => word(p('<w:hyperlink r:id="rId7" w:anchor="' + place + '">' + r('these terms') + '</w:hyperlink>', r(' and '), field(' HYPERLINK "https://example.org/terms" \\l "' + place + '" ', 'those'), r('.')),
+    null, [['rId7', 'hyperlink', 'https://example.org/terms', true]]);
+  assert.equal(await terms('section-2'), '[these terms](https://example.org/terms#section-2) and [those](https://example.org/terms#section-2).\n');
+  assert.deepEqual(labels(E.compare(await terms('section-2'), await terms('section-9'), {})), ['Link changed [link]', 'Link changed [link]']);
+  // the words of a link can be that whole address, a tip can stand before the part, and a part can hold a space
+  assert.equal(await word(p('<w:hyperlink r:id="rId7" w:anchor="b">' + r('https://example.org/a#b') + '</w:hyperlink>', r(', '), field(' HYPERLINK "https://example.org/a" \\o "tip" \\l "Part 2" ', 'this'), r('.')), null, [['rId7', 'hyperlink', 'https://example.org/a', true]]),
+    'https://example.org/a#b, [this](<https://example.org/a#Part 2>).\n');
+});
+
+test('Word: a simple hyperlink field compares its address just like a field in separate runs', async () => {
+  const link = place => word(p('<w:fldSimple w:instr=" HYPERLINK &quot;https://example.org/terms&quot; \\l &quot;' + place + '&quot; ">' + r('read ') + r('this') + '</w:fldSimple>'));
+  const a = await link('rent'), b = await link('fee');
+  assert.equal(a, '[read this](https://example.org/terms#rent)\n');
+  assert.equal(b, await word(p(field(' HYPERLINK "https://example.org/terms" \\l "fee" ', 'read this'))));
+  assert.deepEqual(labels(E.compare(a, b)), ['Link changed [link]']);
 });
 
 test('Word: headers first, footers last, notes numbered, page numbers left out', async () => {
@@ -1064,7 +1437,7 @@ test('Word: the main part by another name, and files that are no .docx', async (
   const old = Uint8Array.from([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1].concat(Array(600).fill(0)));
   await assert.rejects(readFile('old.doc', old), /older Word file/);
   await assert.rejects(readFile('locked.docx', old), /protected with a password/);
-  await assert.rejects(readFile('sheet.xls', old), /isn’t plain text, a Word document or a LibreOffice Writer document/);
+  await assert.rejects(readFile('sheet.xls', old), /isn’t plain text, a PDF, or a Word or LibreOffice Writer document/);
   await assert.rejects(readFile('broken.docx', zip({ 'word/document.xml': '<w:document ' + NS + '><w:body>' })), /This Word file looks damaged/);
 });
 
@@ -1106,7 +1479,68 @@ test('LibreOffice: a table is read row by row', async () => {
     [tp('Two') + tp('paragraphs'), '<table:table>' + cells([tp('inner a'), tp('inner b')]) + '</table:table>', tp('one<text:line-break/>two')],
     ['<text:p>Merged</text:p>', null, tp('x')],
     [tp(), tp(), tp()]) + '</table:table>' + tp('After.')),
-  'Before.\n\nVariety | Wheels | Notes\n\nOld Chandler | 118\n\nTwo paragraphs | inner a inner b | one two\n\nMerged | x\n\nAfter.\n');
+  'Before.\n\nVariety | Wheels | Notes\n\nOld Chandler | 118\n\nTwo paragraphs | inner a | inner b | one two\n\nMerged | x\n\nAfter.\n');
+});
+
+test('Word and LibreOffice: a payment that switches columns in a nested table is a change', async () => {
+  const docx = rows => word(table([[p(r('May')), table(rows.map(row => row.map(t => p(r(t))))) + p(), p(r('End'))]]));
+  const grid = rows => '<table:table>' + cells(...rows) + '</table:table>';
+  const writer = rows => odt(grid([[tp('May'), grid(rows.map(row => row.map(t => tp(t)))) + tp(), tp('End')]]));
+  for (const open of [docx, writer]) {
+    const statement = (debit, credit) => open([['Item', 'Debit', 'Credit'], ['Rent', debit, credit]]);
+    const a = await statement('500', ''), b = await statement('', '500');
+    assert.equal(a, 'May | Item | Debit | Credit Rent | 500 | End\n');
+    assert.equal(b, 'May | Item | Debit | Credit Rent |  | 500 | End\n');
+    const diff = E.compare(a, b);
+    assert.ok(diff.order.some(id => !['space', 'typo'].includes(diff.hunks[id].cat)));
+  }
+});
+
+test('Word: a merged label keeps a payment in its column in a nested table', async () => {
+  const cell = t => p(r(t)), head = ['Item', 'Debit', 'Credit'].map(cell);
+  const statement = rows => word(table([[cell('Tenant statement') + table([head, rows]) + p()]]));
+  const span = n => '<w:tcPr><w:gridSpan w:val="' + n + '"/></w:tcPr>' + cell('Rent');
+  const a = await statement([cell('Rent'), cell('500'), p()]), b = await statement([span(2), cell('500')]);
+  assert.equal(a, 'Tenant statement Item | Debit | Credit Rent | 500\n');
+  assert.equal(b, 'Tenant statement Item | Debit | Credit Rent |  | 500\n');
+  assert.equal(await statement([cell('Rent'), p(), cell('500')]), b);
+  assert.equal(await statement([span(1), cell('500'), p()]), a);
+  assert.equal(await word(table([head, [span(2), cell('500')]])), 'Item | Debit | Credit\n\nRent |  | 500\n');
+  // A merged heading and two adjacent descriptions do not add an empty data column.
+  assert.equal(await word(table([head, [span(2), cell('Notes')]])), 'Item | Debit | Credit\n\nRent | Notes\n');
+  assert.equal(await statement([span(3), cell('500')]), 'Tenant statement Item | Debit | Credit Rent |  |  | 500\n');
+  const M = E.compare(a, b);
+  assert.ok(M.order.some(id => !['space', 'typo'].includes(M.hunks[id].cat)));
+  assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
+});
+
+test('Word: a payment in the first row still moves when its label spans two columns', async () => {
+  const rent = '<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + p(r('Rent')), amount = p(r('USD 500'));
+  const debit = await word(table([[p(r('Rent')), amount, p()]])), credit = await word(table([[rent, amount]]));
+  assert.equal(debit, 'Rent | USD 500\n');
+  assert.equal(credit, 'Rent |  | USD 500\n');
+  assert.equal(await word(table([[p(r('Rent')), p(), amount]])), credit);
+  // A technical diagram uses several wide cells to line up the bits in a byte.
+  const bit = '<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + p(r('0'));
+  assert.equal(await word(table([[p(r('byte 1')), bit, p(r('1')), bit]])), 'byte 1 | 0 | 1 | 0\n');
+});
+
+test('Word and LibreOffice: widening a label keeps a currency amount under the right heading', async () => {
+  const head = ['Item', 'Debit', 'Credit'], asWord = t => p(r(t));
+  const wordRow = row => word(table([head.map(asWord), row]));
+  const writerRow = row => odt('<table:table>' + cells(head.map(t => tp(t))) + '<table:table-row>' + row + '</table:table-row></table:table>');
+  const cell = (t, attr = '') => '<table:table-cell' + attr + '>' + tp(t) + '</table:table-cell>';
+  for (const value of ['500', 'USD 500', '500 EUR', '€500']) {
+    const debit = 'Item | Debit | Credit\n\nRent | ' + value + '\n', credit = debit.replace('Rent | ', 'Rent |  | ');
+    assert.equal(await wordRow(['Rent', value, ''].map(asWord)), debit);
+    assert.equal(await wordRow(['<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + asWord('Rent'), asWord(value)]), credit);
+    assert.equal(await writerRow(cell('Rent') + cell(value) + cell('')), debit);
+    assert.equal(await writerRow(cell('Rent', ' table:number-columns-spanned="2"') + '<table:covered-table-cell/>' + cell(value)), credit);
+  }
+  const skipped = n => word('<w:tbl><w:tr><w:trPr><w:gridBefore w:val="' + n + '"/></w:trPr><w:tc>' + asWord('500') + '</w:tc></w:tr></w:tbl>');
+  assert.equal(await skipped(1), ' | 500\n'); assert.equal(await skipped(2), ' |  | 500\n');
+  await assert.rejects(skipped(1000000), /damaged/);
+  await assert.rejects(writerRow(cell('Rent', ' table:number-columns-spanned="1000000"') + cell('500')), /damaged/);
 });
 
 test('LibreOffice: footnotes and endnotes are numbered and listed at the end', async () => {
@@ -1184,7 +1618,7 @@ test('LibreOffice: the same document from Word and from LibreOffice reads the sa
 test('LibreOffice: files that are no text document, or damaged', async () => {
   // A spreadsheet is a LibreOffice file too (and the file's name may say .odt). A file that says it is a text document
   // and has no text, or text that can't be read, is damaged.
-  await assert.rejects(odt(tp('A sheet.'), '', null, 'application/vnd.oasis.opendocument.spreadsheet'), /“test.odt” isn’t plain text, a Word document or a LibreOffice Writer document/);
+  await assert.rejects(odt(tp('A sheet.'), '', null, 'application/vnd.oasis.opendocument.spreadsheet'), /“test.odt” isn’t plain text, a PDF, or a Word or LibreOffice Writer document/);
   await assert.rejects(readFile('broken.odt', zip({ mimetype: 'application/vnd.oasis.opendocument.text', 'content.xml': '<office:document-content ' + ODF + '><office:body>' })), /This LibreOffice file looks damaged/);
   await assert.rejects(readFile('empty.odt', zip({ mimetype: 'application/vnd.oasis.opendocument.text' })), /This LibreOffice file looks damaged/);
   // a file locked with a password has its text scrambled, and its list of parts says so
@@ -1192,6 +1626,45 @@ test('LibreOffice: files that are no text document, or damaged', async () => {
     'META-INF/manifest.xml': '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"><manifest:encryption-data manifest:checksum-type="SHA1/1K"/></manifest:file-entry></manifest:manifest>' })), /This LibreOffice file is protected with a password/);
   // what the file is, not its name, decides how it is read
   assert.equal(await readFile('renamed.docx', odf(tp('Read all the same.'))), 'Read all the same.\n');
+});
+
+test('a changed link destination stays visible even when the label is the old URL', async () => {
+  const label = 'https://example.org/terms', http = 'http://example.org/terms';
+  const readers = [
+    (s, target) => readFile('terms.pdf', drawn({ c: words(s), more: '/Annots[<</Subtype/Link/Rect[70 695 300 712]/A<</S/URI/URI(' + target + ')>>>>]' })),
+    (s, target) => word(p('<w:hyperlink r:id="rId7">' + r(s) + '</w:hyperlink>'), null, [['rId7', 'hyperlink', target, true]]),
+    (s, target) => odt(tp('<text:a xlink:href="' + target + '">' + s + '</text:a>')),
+  ];
+  for (const open of readers) {
+    const a = await open(label, label);
+    assert.equal(a, label + '\n');
+    for (const target of [http, label + '/']) {
+      const b = await open(label, target), M = E.compare(a, b, { markdown: true });
+      assert.equal(b, '[' + label + '](' + target + ')\n');
+      assert.ok(M.order.some(id => M.hunks[id].flags.includes('link')));
+      assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
+    }
+    const bare = 'example.org/terms';
+    assert.notEqual(await open(bare, http), await open(bare, label));
+  }
+});
+
+/* ---------- PDF files: what makes one, and how it is read in turns (the reader's own tests are in the pdf-… files) ---------- */
+test('PDF: a file is one by its first bytes, or by its name if they come a little later; a text that mentions them stays a text', async () => {
+  const file = drawn([words('The fee is 100 euros.')]), bytes = s => new TextEncoder().encode(s), late = n => new Uint8Array(Buffer.concat([Buffer.alloc(n, 32), file]));
+  assert.deepEqual(await openFile('contract.pdf', file), { text: 'The fee is 100 euros.\n', warnings: [], enc: 'utf-8' });
+  assert.equal(await readFile('renamed.docx', file), 'The fee is 100 euros.\n'); // what the file is, not its name, decides how it is read
+  assert.equal(await readFile('late.PDF', late(1000)), 'The fee is 100 euros.\n');
+  for (const s of ['A file that starts with %PDF-1.7 is a PDF.\n', '%PDF is what it starts with.\n']) assert.equal(await readFile('notes.txt', bytes(s)), s);
+  await assert.rejects(readFile('notes.txt', bytes('%PDF-1.7 and nothing else')), /^Error: This PDF looks damaged/);
+  assert.match(html, /<input type="file" id="fileIn"[^>]* accept="[^"]*\.pdf,/);
+});
+
+test('PDF: the page gets a turn between two pages, and a file nobody waits for any more is not read to its end', async () => {
+  const file = drawn(Array.from({ length: 6 }, (_, i) => words('Clause ' + (i + 1) + ' of the agreement.')));
+  let asked = 0; await assert.rejects(openFile('long.pdf', file, () => ++asked < 3)); assert.equal(asked, 3);
+  let turns = 0, on = true; const other = () => { if (on) { turns++; setImmediate(other); } }; setImmediate(other);
+  assert.match((await openFile('long.pdf', file, () => true)).text, /^Clause 1 [^]*Clause 6 /); on = false; assert.ok(turns >= 5, turns + ' turns in 6 pages');
 });
 
 /* ---------- text that changed places ---------- */
@@ -1257,7 +1730,7 @@ test('paragraphs taken out and unrelated ones put in come as two blocks, not one
   assert.deepEqual(labels(M), ['Paragraph removed [number]', 'Paragraph removed', 'Paragraph removed [scope]', 'Paragraph added [number, name]', 'Paragraph added [number]', 'Paragraph added [scope]']);
   assert.equal(acceptAll(M), b); assert.equal(rejectAll(M), a);
   // each is still decided by itself: the second paragraph kept, the second new one taken
-  assert.equal(E.merge(M, h => h === M.hunks[M.order[4]], false), P([ends[0], ...out, put[1], ends[1]]));
+  assert.equal(E.merge(M, h => h === M.hunks[M.order[4]]), P([ends[0], ...out, put[1], ends[1]]));
   // paragraphs rewritten where they stood are still read one against the other
   assert.deepEqual(read('Intro stays.\n\nThe committee meets on the first Monday of each month in the hall.\n\nMembers of the committee serve for two years.\n\nEnd stays.',
     'Intro stays.\n\nMeetings of the committee take place monthly, usually in the old hall.\n\nA member serves on the committee for a term of three years.\n\nEnd stays.').length, 2);
@@ -1582,7 +2055,7 @@ test('a second skin tone after an emoji is part of it, so changing it is a flagg
 // (the interface's own functions, cut out of diffy.html: see decisions() in tests/diffy.mjs)
 const MOVED = ['The tenant shall pay the rent on the first day of each month.\n\nThe landlord shall keep the building in good repair at all times.\n\nPets are not allowed in the flat without written consent.\n',
   'Pets are not allowed in the flat without prior written consent.\n\nThe tenant shall pay the rent on the first day of each month.\n\nThe landlord shall keep the building in good repair at all times.\n'];
-const finalOf = d => E.merge(d.st.M, h => d.st.dec.has(h.id) ? d.st.dec.get(h.id) === 'acc' : true, true);
+const finalOf = d => E.merge(d.st.M, h => d.st.dec.has(h.id) ? d.st.dec.get(h.id) === 'acc' : true);
 const decided = d => [...d.st.dec].map(([id, v]) => label(d.st.M.hunks[id]) + ': ' + v);
 // a comparison setting switched in Settings
 const switchTo = (d, key, value) => { d.S[key] = value; d.onSetting(key); return d.ensureModel(); };
@@ -2226,6 +2699,63 @@ test('decisions: a text that changed with no edit noted hands no decision to ano
   assert.deepEqual([d.st.dec.size, d.toasts.at(-1)], [0, '1 decision no longer applies: that change is gone or regrouped.']);
 });
 
+test('decisions follow the column on both sides of a tab-separated row, independently of other rows', () => {
+  const a = 'Item\tDebit\tCredit\nRent\t\t$500\nRent\t\t$500', b = a.replaceAll('500', '600');
+  for (const side of ['a', 'b']) for (const mode of ['line', 'blank', 'auto']) {
+    const d = decisions(); d.S.paraMode = mode;
+    d.set(a, b);
+    const [first, second] = d.ensureModel().order;
+    d.decide([first], 'rej'); d.decide([second], 'acc');
+    const edit = t => t.replace('Rent\t\t', 'Rent\t');
+    d.set(side === 'a' ? edit(a) : a, side === 'b' ? edit(b) : b);
+    const m = d.ensureModel();
+    assert.deepEqual([...d.st.dec], [[m.order.at(-1), 'acc']]);
+    assert.match(d.toasts.at(-1), /1 decision no longer applies/);
+    d.undo(); d.undo(); d.redo(); d.redo();
+    assert.deepEqual([...d.st.dec], [[m.order.at(-1), 'acc']]);
+  }
+});
+
+test('decisions: changing a space to a tab retires the old decision and its history', () => {
+  for (const undo of [false, true]) {
+    const d = decisions(), a = 'Rent is due.', b = 'Rent\tis due.';
+    d.set(a, 'Rent  is due.'); d.decide(d.ensureModel().order, 'rej');
+    if (undo) d.undo();
+    d.set(a, b); d.ensureModel();
+    assert.equal(d.st.dec.size, 0);
+    if (undo) d.redo(); else assert.match(d.toasts.at(-1), /1 decision no longer applies/);
+    assert.equal(finalOf(d), b);
+    assert.equal(d.st.undo.length + d.st.redo.length, 0);
+  }
+});
+
+test('decisions: a layout decision applies only to the same breaks and indentation', () => {
+  const a = 'Alpha\n\nBeta\n\nGamma', b = 'Alpha\n\n\nBeta\n\nGamma';
+  for (const [before, after] of [
+    [b, 'Alpha\n\nBeta\n\n\nGamma'], [b, b + '\n'], [b, 'Alpha\n\n\n\nBeta\n\nGamma'],
+    [b + '\n', 'Alpha\n\nBeta\n\n\nGamma\n'], [b + '\n', b + '\n\n'],
+    [a + '\n', '\n' + a], ['\n' + a, '\n\n' + a], ['  ' + a, '\t' + a],
+  ]) for (const reversed of [false, true]) {
+    const d = decisions(), set = text => d.set(...(reversed ? [text, a] : [a, text]));
+    set(before); d.decide(d.ensureModel().order, 'rej');
+    set(after); d.ensureModel();
+    assert.deepEqual([...d.st.dec], [], JSON.stringify([before, after]));
+    assert.match(d.toasts.at(-1), /1 decision no longer applies/);
+    assert.equal(finalOf(d), d.tb.value);
+  }
+});
+
+test('decisions: a word typed elsewhere keeps the same spaces and layout decided', () => {
+  const d = decisions(), a = 'Rent is due.\n\nPay now.', b = '\nRent  is due.\n\n\nPay now.';
+  d.set(a, b); d.decide(d.ensureModel().order, 'rej');
+  assert.equal(d.st.dec.size, 2);
+  d.set(a, b.replace('now', 'today')); d.ensureModel();
+  assert.equal(finalOf(d), a.replace('now', 'today'));
+  assert.equal(d.st.dec.size, 2);
+  d.undo(); assert.equal(finalOf(d), d.tb.value);
+  d.redo(); assert.equal(finalOf(d), a.replace('now', 'today'));
+});
+
 test('decisions: a blank line added or taken out beside a paragraph keeps the decisions on its changes', () => {
   // (a paragraph break was known by the characters between the paragraphs: a decision on a paragraph added, split or
   // moved went, with the message, when a blank line beside it was added or taken out)
@@ -2608,7 +3138,7 @@ test('inline and side by side show the lines of the text, however the changes ar
     // from two different changes can touch, as in 1.0.7 (a known limit of its own): "-" put in and the "-" of "- delivery"
     // kept, with nothing between them, reads "-- delivery" where Final has two lines. That is allowed here, and only that.
     const mix = new Map(M.order.map(id => [id, rnd() < 0.5 ? 'acc' : 'rej'])), d = h => mix.get(h.id) || 'acc';
-    const got = linesOf(shown(E.renderUnified(M, { markup: true, dec: d, cls: h => ' ' + d(h) })).u), want = linesOf(E.merge(M, h => d(h) === 'acc', true));
+    const got = linesOf(shown(E.renderUnified(M, { markup: true, dec: d, cls: h => ' ' + d(h) })).u), want = linesOf(E.merge(M, h => d(h) === 'acc'));
     if (JSON.stringify(got) !== JSON.stringify(want)) {
       const g = got.map(x => x.replace(/ /g, '')), w = want.map(x => x.replace(/ /g, ''));
       let i = 0, j = 0;

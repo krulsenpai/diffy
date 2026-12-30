@@ -2,12 +2,14 @@
 // The tests can finish reads and timers in a chosen order, without a browser or a clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
 import { Engine, html, script, random } from './diffy.mjs';
+import { drawn, words, pdf, pagesOf, lock, picture, IMG, pic } from './pdf-make.mjs';
 
 const ui = script.slice(script.indexOf("'use strict';", script.indexOf('DIFFY UI')), script.indexOf('/* ---------- boot'));
 const start = new Function('Engine', 'document', 'window', 'navigator', 'history', 'setTimeout', 'clearTimeout',
   'const location = {}, localStorage = {}, Element = window.Element = class {}, innerHeight = 720, innerWidth = 1280, matchMedia = q => ({ matches: window.narrow === "window" ? q === "(max-width:1100px)" : window.narrow && q.includes("max-width"), addEventListener() {} }), requestAnimationFrame = fn => { window.frames.push(fn); }, getComputedStyle = el => ({ position: "sticky", ...el.computed }), getSelection = () => window.getSelection();\n' +
-  ui + '\nwire(); return { st, S, setTexts, compareNow, showCompose, finalText, decide, undo, redo, loadFile, loadTwo, setView, setPreset, onSetting, select, showCard, bulk };');
+  ui + '\nwire(); return { st, S, setTexts, compareNow, showCompose, finalText, decide, undo, redo, loadFile, loadTwo, setView, setPreset, onSetting, select, showCard, bulk, exportRedline };');
 function page() {
   const timers = new Set(), nodes = new Map();
   function element() {
@@ -27,17 +29,20 @@ function page() {
     };
   }
   const get = s => { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); };
-  const document = Object.assign(element(), { body: element(), createElement: element, querySelector: get, elementFromPoint: () => null });
+  const document = Object.assign(element(), { body: element(), documentElement: element(), createElement: element, querySelector: get, elementFromPoint: () => null });
   document.activeElement = document.body;
   get('#cardA').dataset.side = 'a'; get('#cardB').dataset.side = 'b';
   const window = element(), navigator = { clipboard: {} };
-  window.confirm = () => true; window.frames = []; // (what waits for the next frame: run by frame(), and only there)
+  window.confirm = () => true; window.getSelection = () => ({ toString: () => '' }); window.frames = []; // (what waits for the next frame: run by frame(), and only there)
+  let now = 0;
   const app = start(Engine, document, window, navigator, { pushState() {} }, (fn, ms) => {
-    const job = { fn, ms }; timers.add(job); return job;
+    const job = { fn, ms, due: now + ms }; timers.add(job); return job;
   }, job => timers.delete(job));
   const tick = ms => { for (const t of [...timers]) if (t.ms === ms && timers.delete(t)) t.fn(); };
+  // (tick runs what waits for just that long. pass lets the time go by, and whatever is due runs in its turn)
+  const pass = ms => { for (const end = now + ms; ;) { const job = [...timers].filter(t => t.due <= end).sort((a, b) => a.due - b.due)[0]; if (!job) { now = end; return; } now = job.due; timers.delete(job); job.fn(); } };
   const frame = () => { for (const fn of window.frames.splice(0)) fn(); };
-  return { ...app, get, document, window, navigator, tick, frame };
+  return { ...app, get, document, window, navigator, tick, pass, frame };
 }
 const notes = p => p.get('#toasts').children.map(t => t.firstChild.textContent);
 const tool = act => ({ target: { closest: () => ({ dataset: { act } }) } });
@@ -226,19 +231,16 @@ test('a hover card advertises shortcuts only when it is their target', () => {
   }
 });
 
-test('closing a hidden change retires its shortcuts and an empty list cannot finish a review', () => {
-  for (const close of [false, true]) {
-    const p = review(original.replace('fee', 'cost'));
-    p.setPreset('meaning'); assert.equal(p.st.vis.length, 0);
-    const id = p.st.M.order[0];
-    p.select(id); p.showCard(id, p.get('mark'), true);
-    if (close) key(p, 'Escape');
-    key(p, 'r');
-    assert.equal(p.finalText(), close ? p.get('#tb').value : original);
-    assert.ok(!notes(p).some(m => m.includes('Every shown')));
-    p.setView('final');
-    assert.doesNotMatch(p.get('#finalInfo').textContent, /All 1 change/);
-  }
+test('a click on a change the filters hide gives the shortcuts no target, and an empty list cannot finish a review', () => {
+  const p = review(original.replace('fee', 'cost'));
+  p.setPreset('meaning'); assert.equal(p.st.vis.length, 0);
+  click(p, bit(p, ['span.i'], ['span.h.off', p.st.M.order[0]], ['p']));
+  assert.equal(p.get('#hcard').hidden, true); assert.equal(p.st.cur, -1);
+  key(p, 'r');
+  assert.equal(p.finalText(), p.get('#tb').value); assert.equal(p.st.dec.size, 0);
+  assert.ok(!notes(p).some(m => m.includes('Every shown')));
+  p.setView('final');
+  assert.doesNotMatch(p.get('#finalInfo').textContent, /All 1 change/);
 });
 
 function movedTime() {
@@ -251,16 +253,35 @@ function movedTime() {
   return { p, move, time: p.st.vis[0] };
 }
 
-test('G on a filtered move cannot leave it as the target of the next shortcut', () => {
-  const { p, move } = movedTime(), doc = p.get('#doc'), before = p.finalText();
-  const tags = [p.get('from'), p.get('to')];
-  assert.equal((doc.innerHTML.match(/class="mvtag"/g) || []).length, 2);
-  doc.querySelectorAll = s => s.startsWith('.mvtag') ? tags : [];
-  p.select(move); p.showCard(move, p.get('mark'), true);
-  key(p, 'g'); assert.equal(p.get('#hcard').hidden, true);
+test('multiple warnings of one kind count as one change and keep both explanations', () => {
+  const p = review(original + '\n\n☑ No refund.');
+  assert.equal(p.st.vis.length, 1);
+  assert.match(p.get('#filters').innerHTML, /Polarity<span class="n">1<\/span>/);
+  const item = p.get('#clist').innerHTML;
+  assert.doesNotMatch(item, /Polarity \+1/);
+  assert.match(item, /Negation added/);
+  assert.match(item, /Added “☑”/);
+});
+
+test('a filtered move cannot be the target of G or of the next shortcut', () => {
+  const { p, move } = movedTime(), before = p.finalText();
+  click(p, bit(p, ['ins.i.md'], ['span.h.mv.off', move], ['p.blk.off', move])); assert.equal(p.get('#hcard').hidden, true);
+  key(p, 'g'); assert.match(notes(p).join(' '), /Select one first/);
   key(p, 'r');
   assert.equal(p.st.dec.size, 0); assert.equal(p.finalText(), before);
   assert.match(notes(p).join(' '), /again to reject/);
+});
+
+test('Reset lets go of a change that the default filters hide: no key can decide it unseen', () => {
+  const p = review(original.replace('is $10', 'is  $12')), create = p.document.createElement; p.setPreset('all');
+  const space = p.st.vis.find(id => p.st.M.hunks[id].cat === 'space'); p.select(space); assert.equal(p.st.cur, space);
+  p.document.createElement = tag => { const el = create(tag); el.appendChild(create(tag)); return el; }; // (the dialog needs something in it)
+  Object.assign(p.document.documentElement, { removeAttribute() {}, toggleAttribute() {}, style: { setProperty() {} } }); // (and the theme its page)
+  p.get('#settingsBtn').click(); p.document.createElement = create;
+  const button = { dataset: {}, hasAttribute: a => a === 'data-reset', closest: () => null };
+  p.st.modal.firstChild.fire('click', { target: { closest: () => button } });
+  assert.ok(!p.st.visSet.has(space)); assert.equal(p.st.cur, -1);
+  key(p, 'r'); assert.equal(p.st.dec.size, 0); assert.match(notes(p).join(' '), /again to reject/);
 });
 
 test('first-press instructions expire on action, navigation, filtering, changing view and leaving the review', () => {
@@ -289,6 +310,28 @@ test('Edit takes the finished-review action away but leaves working Undo availab
 });
 
 const pending = (p, choice) => p.get('#pendSeg').fire('click', { target: { closest: () => ({ dataset: { pend: choice } }) } });
+
+test('a tab changed inside a moved row shows in both views and in the move decision', () => {
+  const head = 'Item\tDebit\tCredit', other = ['Office supplies\t80', 'Printing and postage\t60', 'Utilities\t45'];
+  const src = [head, 'Rent\t500', ...other].join('\n'), dst = [head, ...other, 'Rent\t\t500'].join('\n');
+  for (const [a, b] of [[src, dst], [dst, src]]) {
+    const p = page(); p.setTexts({ a, b }, {}, ''); p.compareNow(); p.setPreset('all');
+    const ids = p.st.vis.slice();
+    assert.equal(ids.length, 1);
+    assert.equal(p.st.M.hunks[ids[0]].kind, 'move');
+    const list = p.get('#clist').innerHTML;
+    assert.match(list, /⇥⇥500/); assert.match(list, /[^⇥]⇥500/);
+    for (const view of ['inline', 'split']) {
+      p.setView(view);
+      const html = p.get('#doc').innerHTML;
+      assert.match(html, /class="wsm">⇥⇥</); assert.match(html, /class="wsm">⇥</);
+    }
+    p.decide(ids, 'rej'); assert.equal(p.finalText(), a);
+    p.decide(ids, 'acc'); assert.equal(p.finalText(), b);
+    p.undo(); assert.equal(p.finalText(), a);
+    p.redo(); assert.equal(p.finalText(), b);
+  }
+});
 
 test('copying Inline keeps the chosen number inside a paragraph moved the opposite way', () => {
   for (const useOld of [true, false]) {
@@ -354,6 +397,19 @@ test('a replacement opens on the last marked view and starts with revised wordin
   }
 });
 
+test('a completed review has the same paragraph break in Final and CriticMarkup with either previous default', () => {
+  for (const before of ['new', 'old']) {
+    const p = page();
+    p.setTexts({ a: 'Start here.\n\nDogs bark. End here.', b: 'Start here. Cats purr.\n\nEnd here.' }, {}, '');
+    p.compareNow(); p.setView('final'); pending(p, before); p.setView('inline');
+    const [remove, add] = p.st.vis;
+    p.decide([remove], 'acc'); p.decide([add], 'rej'); p.setView('final');
+    assert.equal(p.get('#pendWrap').hidden, true);
+    assert.equal(p.finalText(), 'Start here. End here.');
+    assert.equal(Engine.critic(p.st.M, h => p.st.dec.get(h.id)), p.finalText());
+  }
+});
+
 test('ordinary typing keeps the default, replacing a whole draft resets it', () => {
   const p = review(), b = p.get('#tb');
   p.setView('final'); pending(p, 'old'); p.showCompose();
@@ -371,6 +427,61 @@ function editBox(p, inputType, value, all = false) {
   box.selectionStart = all ? 0 : box.value.length; box.selectionEnd = box.value.length;
   box.fire('beforeinput', { inputType }); box.value = value; box.fire('input', { inputType });
 }
+
+test('an amount approval and its Redo cannot cover a newly inserted column', () => {
+  for (const undo of [false, true]) for (const tail of [false, true]) {
+    const p = page(), a = 'Item\tDebit\tCredit\nRent\t500\t20', b = a.replace('500', '600');
+    p.setTexts({ a, b }, {}, ''); p.compareNow(); p.setPreset('all');
+    p.setView('final'); pending(p, 'old'); p.setView('inline');
+    assert.equal(p.st.vis.length, 1); p.decide(p.st.vis, 'acc'); assert.equal(p.finalText(), b);
+    if (undo) p.undo();
+    p.showCompose();
+    editBox(p, 'insertFromPaste', b.replace('600', tail ? '600\t' : '\t600'));
+    p.compareNow();
+    if (undo) p.redo(); else assert.match(notes(p).join(' '), /1 decision no longer applies/);
+    assert.equal(p.st.dec.size, 0);
+    assert.equal(p.finalText(), a);
+  }
+});
+
+test('Default keeps a column change with the replacement behind a shared cell prefix', () => {
+  for (const prefix of ['$', '-', 'USD ', 'cost ', '£', '']) for (const reverse of [false, true]) {
+    const row = (tabs, amount) => 'Item\tDebit\tCredit\nRent' + tabs + prefix + amount;
+    const original = row('\t', '500'), revised = row('\t\t', '600');
+    const [a, b] = reverse ? [revised, original] : [original, revised];
+    const p = page(); p.setTexts({ a, b }, {}, ''); p.compareNow();
+    assert.equal(p.st.vis.length, 1);
+    assert.equal(p.st.M.order.length, 1);
+    assert.ok(p.get('#clist').innerHTML.includes('⇥⇥' + prefix + '600'));
+    for (const view of ['inline', 'split']) {
+      p.setView(view);
+      assert.match(p.get('#doc').innerHTML, /class="wsm">⇥⇥</);
+    }
+    p.decide(p.st.vis, 'rej'); assert.equal(p.finalText(), a);
+    p.decide(p.st.vis, 'acc'); assert.equal(p.finalText(), b);
+    p.undo(); assert.equal(p.finalText(), a);
+    p.redo(); assert.equal(p.finalText(), b);
+  }
+});
+
+test('a different column retires an approval or Redo anywhere in the cell, including behind a prefix', () => {
+  for (const prefix of ['$', '-', 'USD ', '($', 'estimated fee ', '**']) for (const undo of [false, true]) {
+    const row = n => 'Rent\tJune\t' + prefix + n + (prefix === '($' ? ')' : prefix === '**' ? '**' : '');
+    const a = 'Item\tDate\tDebit\tCredit\n' + row(500) + '\nDeposit\tJuly\t$200';
+    const b = a.replace('500', '600').replace('200', '300');
+    for (const shifted of [b.replace('June\t', 'June\t\t'), b.replace('Rent\t', 'Rent\t\t')]) {
+      const p = page(); p.setTexts({ a, b }, {}, ''); p.compareNow();
+      assert.equal(p.st.vis.length, 2);
+      p.decide(p.st.vis, 'acc');
+      if (undo) p.undo();
+      p.showCompose(); editBox(p, 'insertFromPaste', shifted); p.compareNow();
+      if (undo) p.redo(); else assert.match(notes(p).join(' '), /1 decision no longer applies/);
+      assert.equal(p.st.dec.size, 1);
+      p.setView('final'); pending(p, 'old');
+      assert.equal(p.finalText(), a.replace('200', '300'));
+    }
+  }
+});
 
 test('Undo and Redo in the box restore each draft’s own Final choice even without individual decisions', () => {
   for (const before of ['new', 'old']) for (const after of ['old', 'new']) {
@@ -772,22 +883,24 @@ function marked(p) { const mark = p.get('mark'); p.get('#doc').querySelector = (
 const decided = p => p.st.vis.map(id => p.st.dec.get(id) || '-').join(' ');
 
 test('a step shows its card once the text stands still, however long that takes and wherever the pointer rests', () => {
-  const p = changes(), card = p.get('#hcard'), doc = p.get('#doc'), sc = p.get('#dscroll');
-  p.S.panel = false; marked(p); sc.scrollTop = 0; p.st.card.rest = false; // (the pointer has moved since the text was drawn)
-  const other = { dataset: { h: String(p.st.vis[3]) }, classList: { contains: () => false } }, target = Object.assign(new p.window.Element(), { closest: s => s === '.h' ? other : null });
-  key(p, 'j');
-  for (let i = 1; i <= 12; i++) {
-    sc.scrollTop = i * 90; p.tick(60);
-    // text that moves under a resting pointer: the browser says that the pointer left one change, and came to another or to none
-    doc.fire('mouseout', { relatedTarget: null }); if (i % 2) doc.fire('mouseover', { target, clientX: 5, clientY: 5 }); p.tick(220); p.tick(300);
-    assert.equal(card.hidden, true, 'still scrolling');
-  }
-  p.tick(60); p.tick(60);
-  assert.equal(card.hidden, false); assert.equal(p.st.card.id, p.st.vis[0]); assert.ok(p.st.card.pinned);
-  // a text drawn again in the meantime has no card, and none comes later
-  for (const go of [() => p.setPreset('meaning'), () => key(p, 'e')]) {
-    key(p, 'j'); go(); for (let i = 0; i < 4; i++) p.tick(60);
-    assert.equal(card.hidden, true);
+  for (const said of [false, true]) {
+    const p = changes(), card = p.get('#hcard'), sc = p.get('#dscroll');
+    p.S.panel = false; marked(p); sc.scrollTop = 0;
+    const to = mouse(p, said), other = word(p, p.st.vis[3]), plain = bit(p, ['p']); to(plain, 50, 50); to(plain, 90, 50); p.pass(400);
+    key(p, 'j');
+    for (let i = 1; i <= 24; i++) {
+      sc.scrollTop = i * 45; sc.fire('scroll');
+      // text that moves under a resting pointer: the browser says that the pointer left one change, and came to another or to none
+      to(i % 8 < 4 ? other : plain, 90, 50); p.pass(50);
+      assert.equal(card.hidden, true, 'still scrolling');
+    }
+    p.pass(180);
+    assert.equal(card.hidden, false); assert.equal(p.st.card.id, p.st.vis[0]); assert.ok(p.st.card.pinned);
+    // a text drawn again in the meantime has no card, and none comes later
+    for (const go of [() => p.setPreset('meaning'), () => key(p, 'e')]) {
+      key(p, 'j'); go(); for (let i = 0; i < 4; i++) p.tick(60);
+      assert.equal(card.hidden, true);
+    }
   }
 });
 
@@ -851,16 +964,14 @@ test('a decision on the docked card brings up the next change, and a second tap 
 });
 
 test('a docked card that has just come up decides nothing either: its buttons can stand right under the finger', () => {
-  const at = h => ({ dataset: { h: String(h) }, classList: { contains: () => false } });
-  const tap = (p, s, el) => p.get('#doc').fire('click', { clientX: 5, clientY: 5, target: Object.assign(new p.window.Element(), { closest: x => x === s ? el : null }) });
   const ways = {
-    'a change in the text': () => { const p = changes(), id = p.st.vis[2]; return [p, id, () => tap(p, '.h', at(id))]; },
-    'a row of the review list': () => { const p = changes(), id = p.st.vis[2]; return [p, id, () => { key(p, 'l'); p.get('#clist').fire('click', { target: { closest: s => s === '.ci' ? at(id) : null } }); }]; },
+    'a change in the text': () => { const p = changes(), id = p.st.vis[2]; return [p, id, () => click(p, word(p, id))]; },
+    'a row of the review list': () => { const p = changes(), id = p.st.vis[2]; return [p, id, () => { key(p, 'l'); p.get('#clist').fire('click', { target: { closest: s => s === '.ci' ? { dataset: { h: String(id) } } : null } }); }]; },
     'a “moved” tag': () => {
       const { p, move } = movedTime(), tags = [p.get('from'), p.get('to')]; p.setPreset('all');
       for (const t of tags) { t.dataset.h = String(move); t.classList.add('mvtag'); }
       p.get('#doc').querySelectorAll = s => s.startsWith('.mvtag') ? tags : [];
-      return [p, move, () => tap(p, '.mvtag', tags[0])];
+      return [p, move, () => click(p, { closest: s => s === '.mvtag' ? tags[0] : null })];
     },
     'Next in the bar': () => { const p = changes(); return [p, p.st.vis[0], () => p.get('#nextBtn').click()]; },
   };
@@ -901,11 +1012,10 @@ test('Ctrl+Z after A goes back to the change it undoes, unless the reader has go
   }
 });
 
-test('a decision on a change the filters hide leads to the next one after it, not back to the first', () => {
+test('a decision leads to the next open change after it, and from the last one round to the first', () => {
   for (const narrow of [false, true]) {
     const p = changes(), door = p.st.vis[3], days = p.st.vis[4]; p.window.narrow = narrow; marked(p);
-    p.setPreset('meaning'); assert.ok(!p.st.visSet.has(door)); assert.equal(p.st.vis.length, 4);
-    p.select(door); p.showCard(door, p.get('mark'), true); p.st.card.cameAt -= 700;
+    p.select(door, { card: true }); p.showCard(door, p.get('mark'), true); p.st.card.cameAt -= 700;
     if (narrow) press(p, 'rej'); else key(p, 'r');
     assert.equal(p.st.dec.get(door), 'rej'); assert.equal(p.st.cur, days);
     // from the last one it goes round to the first that is open
@@ -925,10 +1035,333 @@ test('Edit and back keeps the place in the text, also after a word typed, and an
   sc.scrollTop = 700; p.setTexts({ b: deposit }, {}, ''); assert.equal(sc.scrollTop, 0, 'dropped on the open review');
 });
 
+// ---------- the card and the mouse ----------
+// What stands at a place in the text: the elements around it from the inside out, each as tag.class.class, with the number of
+// its change. (Of a selector only the last step is looked at: all of this stands in #doc.)
+function bit(p, ...around) {
+  const els = around.map(([name, h]) => { const [tag, ...cls] = name.split('.'); return { tag, cls, dataset: { h: String(h) }, isConnected: true, classList: { contains: c => cls.includes(c) }, getClientRects: () => [{ top: 20, bottom: 40, left: 0, width: 60 }] }; });
+  const fits = (el, s) => { const [, tag, cls, not] = /(\w*)((?:\.[\w-]+)*)(?::not\(\.([\w-]+)\))?$/.exec(s); return (!tag || tag === el.tag) && cls.split('.').every(c => !c || el.cls.includes(c)) && !el.cls.includes(not); };
+  return Object.assign(new p.window.Element(), els[0], { inText: true, closest: s => !s.includes('[') && els.find(el => fits(el, s)) || null });
+}
+const word = (p, id) => bit(p, ['ins.i'], ['span.h', id], ['p']);
+const down = (p, target) => p.document.fire('mousedown', { target });
+const click = (p, target, at = { clientX: 5, clientY: 5 }) => p.get('#doc').fire('click', { ...at, target });
+// The mouse, as a browser reports it, and what lies where: what it left, what it came to, that it moved. The same place again is
+// text that moved under a mouse that lies still. Edge, Chrome and Firefox don't call that a movement, some others do (said).
+function mouse(p, said = false) {
+  const doc = p.get('#doc'), card = p.get('#hcard'), lies = new Map(); let over = null, last;
+  card.contains = el => el === card; doc.contains = el => !!el?.inText; p.document.elementFromPoint = (x, y) => lies.get(x + ' ' + y) ?? null;
+  // (it never arrives in one jump: the step before the last one is a pixel away)
+  return function to(el, clientX, clientY, buttons = 0) {
+    const place = clientX + ' ' + clientY, moved = place !== last;
+    if (last && el && moved && arguments[4] === undefined) to(el, clientX - 1, clientY, buttons, true);
+    const at = { clientX, clientY, buttons }, was = over; over = el; last = place; lies.set(place, el);
+    if (was !== el) {
+      if (was?.inText) doc.fire('mouseout', { ...at, target: was, relatedTarget: el }); else if (was === card) card.fire('mouseleave', { relatedTarget: el });
+      if (el?.inText) doc.fire('mouseover', { ...at, target: el, relatedTarget: was }); else if (el === card) card.fire('mouseenter');
+    }
+    if (!el) { p.document.documentElement.fire('mouseleave'); return; } // out of the window
+    if (!moved && !said) return;
+    if (el.inText) doc.fire('mousemove', { ...at, target: el });
+    p.document.fire('mousemove', { ...at, target: el });
+  };
+}
+
+test('the card comes wherever the mouse comes to rest on a change, whatever it crossed on the way', () => {
+  const p = changes(), card = p.get('#hcard'), ids = p.st.vis, to = mouse(p), plain = () => bit(p, ['p']);
+  for (const id of [ids[0], ids[3], ids[1]]) {
+    // the way of a hand: another paragraph, the margin, a change and the words around the next one, in a quarter of a second
+    let x = 0; for (const el of [plain(), p.get('#dscroll'), plain(), word(p, ids[4]), plain(), word(p, id)]) { to(el, x += 40, 100); p.pass(40); }
+    p.pass(260); assert.equal(card.hidden, false); assert.equal(p.st.card.id, id);
+    to(plain(), 400, 100); p.pass(200); assert.equal(card.hidden, false, 'time to reach it'); p.pass(20); assert.equal(card.hidden, true);
+  }
+  // and away: it goes as soon while the hand moves on
+  to(word(p, ids[2]), 500, 100); p.pass(300); assert.equal(card.hidden, false);
+  for (let y = 120; y < 400; y += 20) { to(plain(), 500, y); p.pass(16); }
+  assert.equal(card.hidden, true);
+});
+
+test('the card waits for the mouse to rest: passing over a long change brings none, a hand that trembles gets it', () => {
+  const p = changes(), card = p.get('#hcard'), to = mouse(p), line = word(p, p.st.vis[2]);
+  for (let x = 0; x < 900; x += 12) { to(line, x, 100); p.pass(16); assert.equal(card.hidden, true, 'on its way'); }
+  for (let i = 0; i < 20; i++) { to(line, 900 + i % 3, 100 + i % 2); p.pass(16); }
+  assert.equal(p.st.card.id, p.st.vis[2]);
+  // a comma is a few pixels wide: missed by a little, and then hit
+  to(bit(p, ['p']), 300, 100); p.pass(500); assert.equal(card.hidden, true); to(word(p, p.st.vis[4]), 303, 100); p.pass(300); assert.equal(p.st.card.id, p.st.vis[4]);
+  // where the card is docked at the bottom edge, only a tap brings it
+  key(p, 'Escape'); p.window.narrow = true; to(line, 600, 100); to(line, 640, 100); p.pass(500); assert.equal(card.hidden, true);
+});
+
+test('a card opens from the words of a change, by pointing and by clicking, never from the blank beside them', () => {
+  const p = changes(), id = p.st.vis[2], to = mouse(p);
+  const check = (what, el, opens) => {
+    for (const how of ['pointing', 'clicking']) {
+      to(p.get('#nextBtn'), 700, 10); p.pass(400); key(p, 'Escape'); p.select(-1);
+      if (how === 'pointing') { to(el, 50, 50); p.pass(400); } else click(p, el, { clientX: 50, clientY: 50 });
+      assert.equal(p.st.card.id, opens ? id : -1, what + ', ' + how); assert.equal(p.get('#hcard').hidden, !opens, what + ', ' + how);
+    }
+  };
+  check('its words', bit(p, ['ins.i'], ['span.h', id], ['p.blk.blk-ins', id]), true);
+  check('the blank after its last word', bit(p, ['p.blk.blk-ins', id]), false);
+  check('a paragraph with other words', bit(p, ['p']), false);
+  check('a “moved” tag, which jumps', bit(p, ['span.mvtag', id], ['span.h.mv', id], ['p.blk.blk-mvd', id]), false);
+  check('words the filters hide', bit(p, ['span.i'], ['span.h.off', id], ['p']), false);
+  check('a paragraph the filters hide', bit(p, ['p.blk.blk-ins.off', id]), false);
+  // between two lines of the change, but not under its last line, over its first or beside a shorter one
+  const gap = bit(p, ['p']), mine = word(p, id), plain = bit(p, ['p']), there = p.document.elementFromPoint;
+  for (const [above, below, opens] of [[mine, mine, true], [mine, word(p, id), true], [mine, word(p, p.st.vis[1]), false], [mine, plain, false], [plain, mine, false], [mine, null, false]]) {
+    p.document.elementFromPoint = (x, y) => x > 60 || y === 50 ? there(x, y) : y < 50 ? above : below;
+    check('between two lines', gap, opens);
+    check('a message that lies over them', p.get('message'), false);
+  }
+});
+
+test('between two lines of a change the card stays, though it covers one of them itself', () => {
+  for (const covered of ['below', 'above']) {
+    const p = changes(), id = p.st.vis[2], card = p.get('#hcard'), to = mouse(p), gap = bit(p, ['p']), line = word(p, id), there = p.document.elementFromPoint;
+    p.document.elementFromPoint = (x, y) => y === 50 ? there(x, y) : !card.hidden && covered === (y > 50 ? 'below' : 'above') ? card : line;
+    to(gap, 40, 50); p.pass(300); assert.equal(p.st.card.id, id);
+    for (let i = 0; i < 30; i++) { to(gap, 40 + i % 2, 50); p.pass(60); assert.equal(card.hidden, false, 'the line ' + covered); }
+    to(gap, 48, 50); p.pass(1000); assert.equal(card.hidden, false); assert.equal(p.st.card.id, id);
+  }
+});
+
+test('a card that was clicked, decided or stepped to gives way to the change the mouse rests on next, and stays over anything else', () => {
+  for (const how of ['clicked', 'decided', 'stepped to']) {
+    const p = changes(), ids = p.st.vis, card = p.get('#hcard'), to = mouse(p), plain = bit(p, ['p']); marked(p);
+    to(word(p, ids[0]), 50, 50);
+    if (how === 'clicked') click(p, word(p, ids[0]));
+    if (how === 'decided') { p.pass(300); to(card, 50, 70); press(p, 'acc'); }
+    if (how === 'stepped to') { to(plain, 50, 90); p.pass(400); p.S.panel = false; key(p, 'j'); p.pass(200); }
+    to(plain, 80, 90); p.pass(1000); assert.equal(card.hidden, false, how); assert.equal(p.st.card.id, ids[0], how);
+    to(word(p, ids[3]), 120, 90); p.pass(300); assert.equal(p.st.card.id, ids[3], how + ', then another');
+    assert.equal(p.st.cur, ids[0]); assert.ok(card.classList.contains('nokeys'), 'the keys still mean the current one');
+    to(plain, 160, 90); p.pass(220); assert.equal(card.hidden, true, how + ', and away');
+  }
+});
+
+test('text that moves under a mouse that lies still brings no card, nor does a tremble after it', () => {
+  for (const said of [false, true]) {
+    const p = changes(), ids = p.st.vis, card = p.get('#hcard'), to = mouse(p, said); p.S.panel = false; marked(p);
+    to(bit(p, ['p']), 20, 50); to(bit(p, ['p']), 50, 50); p.pass(400);
+    to(word(p, ids[4]), 50, 50); p.pass(500); assert.equal(card.hidden, true, 'a message that goes, or a paragraph that shrinks');
+    to(word(p, ids[4]), 51, 50); p.pass(500); assert.equal(card.hidden, true, 'and the hand trembles');
+    key(p, 'j'); p.pass(200); assert.equal(p.st.card.id, ids[0]);
+    to(word(p, ids[3]), 51, 50); to(word(p, ids[3]), 50, 51); p.pass(500); assert.equal(p.st.card.id, ids[0], 'the step’s own card stays');
+    to(word(p, ids[3]), 58, 50); p.pass(300); assert.equal(p.st.card.id, ids[3], 'until the hand really moves');
+    // a step calls off the card that was on its way
+    to(word(p, ids[4]), 90, 50); p.pass(200); key(p, 'j'); p.pass(1000); assert.equal(p.st.cur, ids[1]); assert.equal(p.st.card.id, ids[1]);
+  }
+});
+
+test('the wheel puts a pointed-at card away and the next movement brings it back, and one still to come waits for the text', () => {
+  const p = changes(), ids = p.st.vis, card = p.get('#hcard'), to = mouse(p), sc = p.get('#dscroll'), long = word(p, ids[2]); sc.scrollTop = 0;
+  const turn = () => { sc.scrollTop += 30; sc.fire('scroll'); };
+  to(long, 50, 50); p.pass(300); assert.equal(card.hidden, false);
+  turn(); assert.equal(card.hidden, true); to(long, 50, 50); p.pass(500); assert.equal(card.hidden, true, 'the mouse has not moved');
+  turn(); to(word(p, ids[3]), 50, 50); to(word(p, ids[3]), 51, 50); p.pass(500); assert.equal(card.hidden, true, 'nor does a tremble count, with another change under it by now');
+  turn(); to(long, 51, 50); to(long, 57, 50); p.pass(300); assert.equal(p.st.card.id, ids[2]);
+  to(bit(p, ['p']), 100, 50); p.pass(400); to(word(p, ids[1]), 150, 50);
+  for (let i = 0; i < 6; i++) { p.pass(100); turn(); assert.equal(card.hidden, true, 'the text still moves'); }
+  p.pass(290); assert.equal(card.hidden, true); p.pass(10); assert.equal(p.st.card.id, ids[1]);
+});
+
+test('selecting words opens no card, neither on the way nor at its end, and a click on them later does', () => {
+  const p = changes(), id = p.st.vis[1], card = p.get('#hcard'), to = mouse(p), el = word(p, id); let text = '';
+  p.window.getSelection = () => ({ toString: () => text });
+  to(el, 10, 50); p.pass(200); down(p, el); p.pass(1000); assert.equal(card.hidden, true, 'pressed before the card came, and held still');
+  for (let x = 20; x < 100; x += 10) { text += 'word '; to(el, x, 50, 1); p.pass(400); assert.equal(card.hidden, true, 'the button is down'); }
+  click(p, el); assert.equal(card.hidden, true, 'and let go'); assert.equal(p.st.cur, -1);
+  to(el, 91, 50); p.pass(500); assert.equal(card.hidden, true, 'a tremble after it');
+  down(p, el); click(p, el); assert.equal(p.st.card.id, id, 'a click on the selected words');
+  // the second click of a double click selects a word: the card of the first is in the way then
+  text = ''; down(p, el); click(p, el); assert.equal(card.hidden, false); down(p, el); text = 'word'; click(p, el); assert.equal(card.hidden, true); assert.equal(p.st.cur, id);
+});
+
+test('a drag that begins in the text puts an open card out of its way at once, and a click by a hand that trembles does not', () => {
+  for (const clicked of [false, true]) {
+    const p = changes(), ids = p.st.vis, card = p.get('#hcard'), to = mouse(p), el = word(p, ids[1]);
+    to(el, 50, 50); p.pass(300); if (clicked) { down(p, el); click(p, el); } assert.equal(card.hidden, false); assert.equal(p.st.card.pinned, clicked);
+    down(p, el); to(el, 52, 51, 1); assert.equal(card.hidden, false, 'a tremble'); click(p, el); assert.ok(p.st.card.pinned);
+    // a fast hand is over the card with its first step already
+    down(p, el); to(card, 50, 75, 1); assert.equal(card.hidden, true, 'a drag');
+    to(word(p, ids[3]), 50, 120, 1); p.pass(1000); assert.equal(card.hidden, true, 'none comes on the way');
+    to(word(p, ids[3]), 70, 120); p.pass(300); assert.equal(p.st.card.id, ids[3], 'and the next one comes as ever');
+  }
+  // words of the card itself: it stays while they are selected, also past its edge
+  const p = changes(), id = p.st.vis[1], card = p.get('#hcard'), to = mouse(p), plain = bit(p, ['p']);
+  to(word(p, id), 50, 50); p.pass(300); to(card, 50, 70); down(p, card);
+  to(card, 90, 70, 1); p.pass(1000); to(plain, 300, 70, 1); p.pass(1000); assert.equal(p.st.card.id, id);
+  to(plain, 320, 90); p.pass(220); assert.equal(card.hidden, true, 'and goes once the button is up');
+});
+
+test('the card stands under the line that was pointed at, and keeps to it while the text scrolls', () => {
+  const p = changes(), card = p.get('#hcard'), sc = p.get('#dscroll'), place = () => [card.style.left, card.style.top]; sc.scrollTop = 200;
+  Object.assign(card, { offsetWidth: 340, offsetHeight: 100 });
+  // a change of four lines, 31 apart and 18 high
+  const mark = { isConnected: true, getClientRects: () => [0, 1, 2, 3].map(i => ({ top: 300 + 31 * i - sc.scrollTop, bottom: 318 + 31 * i - sc.scrollTop, left: 100, width: 600 })) };
+  p.showCard(p.st.vis[1], mark, true, { clientX: 500, clientY: 170 }); assert.deepEqual(place(), ['330px', '188px'], 'under the third');
+  for (const by of [30, 60, -20, 100]) { sc.scrollTop = 200 + by; sc.fire('scroll'); assert.deepEqual(place(), ['330px', 188 - by + 'px'], 'scrolled by ' + by); }
+  sc.scrollTop = 385; sc.fire('scroll'); assert.deepEqual(place(), ['330px', '34px'], 'the third is out of view: under the fourth');
+  sc.scrollTop = 200; p.showCard(p.st.vis[1], mark, true, { clientX: 500, clientY: 152 }); assert.deepEqual(place(), ['330px', '157px'], 'between two lines: under the nearer one');
+});
+
+test('the mouse can go from a change to its card and back, and leaving both or the window puts it away', () => {
+  const p = changes(), card = p.get('#hcard'), to = mouse(p), el = word(p, p.st.vis[1]), plain = bit(p, ['p']);
+  to(el, 50, 50); p.pass(300);
+  // the same moment to reach it, however long the mouse has rested
+  for (const ms of [0, 150, 290]) { to(el, 60 + ms, 50); p.pass(ms); to(plain, 60 + ms, 62); p.pass(210); assert.equal(card.hidden, false, 'after ' + ms); to(card, 60, 74); p.pass(400); }
+  for (const [next, y] of [[plain, 62], [bit(p, ['p']), 66], [card, 74], [plain, 66], [el, 50], [plain, 64], [card, 80]]) { to(next, 50, y); p.pass(next === card || next === el ? 1000 : 90); assert.equal(card.hidden, false); }
+  to(null); p.pass(220); assert.equal(card.hidden, true);
+});
+
+test('a card opened by pointing stays after its decision, also when a decided move draws the text anew', () => {
+  for (const kind of ['a move', 'another change']) for (const act of ['acc', 'rej']) {
+    const { p, move } = movedTime(), card = p.get('#hcard'), to = mouse(p); p.setPreset('all'); marked(p);
+    const id = kind === 'a move' ? move : p.st.vis.find(v => v !== move);
+    to(word(p, id), 50, 50); p.pass(300); assert.equal(p.st.card.id, id); to(card, 50, 70); press(p, act);
+    assert.equal(p.st.dec.get(id), act); assert.equal(card.hidden, false, kind); assert.equal(p.st.card.id, id, kind);
+    to(bit(p, ['p']), 50, 200); p.pass(1000); assert.equal(card.hidden, false, kind + ': until it is put away');
+  }
+});
+
 test('short windows let the whole panel scroll, including its list and footer', () => {
   const rule = html.match(/@media \(max-height:\d+px\)[^{]*\{[^@]+/)?.[0] || '';
   assert.match(rule, /\.panel-open \.panel[^{}]*\{top:0/);
   assert.match(rule, /\.panel\{[^}]*overflow(?:-y)?:auto/);
   assert.match(rule, /\.pbody\{[^}]*overflow:visible/);
   assert.match(rule, /\.phead\{[^}]*position:sticky/);
+});
+
+// ---------- PDF files: what could not be read stays beside the text ----------
+const fileOf = (name, b, lastModified = 1) => ({ name, lastModified, size: b.length, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) });
+// a page for each line of text, and a picture of a page for each empty one
+const pdfOf = (name, lines, lastModified) => fileOf(name, drawn(lines.map(s => s ? words(s) : { c: pic(612, 792), res: IMG }),
+  { objects: { 50: picture } }), lastModified);
+const PICTURE = 'Diffy can’t read words in pictures, so check page 2 yourself.', PART = 'in what Diffy could read.';
+const told = p => ['a', 'b'].map(side => p.st.warnings[side].join(' ')), under = p => ['A', 'B'].map(side => { const el = p.get('#warn' + side); assert.equal(el.hidden, !el.innerHTML); return el.innerHTML.replace(/<[^>]*>/g, ''); });
+
+test('what a PDF could not give is said under its box, over the results in every view and in the redline', async () => {
+  const p = page(); await p.loadFile('a', pdfOf('old <1>.pdf', ['The fee is $10.', '']));
+  assert.deepEqual(under(p), [PICTURE, '']);
+  p.setTexts({ b: 'The fee is $12.\n' }, {}, ''); p.compareNow(); assert.deepEqual(under(p), [PICTURE, '']);
+  const over = '<b>Original (old &lt;1&gt;.pdf):</b> ' + PICTURE, doc = () => p.get('#doc').innerHTML;
+  for (const view of ['inline', 'split', 'final', 'inline']) { p.setView(view); assert.equal(doc().split(over).length, 2, view); assert.ok(doc().indexOf(over) < doc().indexOf('The fee'), view + ': above the text'); }
+  assert.equal(p.finalText(), 'The fee is $12.\n');
+  p.get('style').textContent = html.slice(html.indexOf('<style>') + 7, html.indexOf('</style>'));
+  const redline = async () => { const create = p.document.createElement, made = []; p.document.createElement = tag => { const el = create(tag); made.push(el); return el; }; p.exportRedline(); p.document.createElement = create; return resolveObjectURL(made.at(-1).href).text(); };
+  assert.ok((await redline()).includes('<p class="w">' + over + '</p>'));
+  // two files with something to say of each, and none
+  await p.loadFile('b', pdfOf('new.pdf', ['The fee is $12.', '', 'The end.'])); assert.ok(doc().includes(over + '<br><b>Revised (new.pdf):</b> ' + PICTURE));
+  p.setTexts({ a: original, b: fee }, {}, ''); assert.doesNotMatch(doc(), /class="banner/); assert.deepEqual(under(p), ['', '']); assert.ok(!(await redline()).includes('<p class="w">'));
+});
+
+test('“No differences” never stands alone where a file was read only in part', async () => {
+  const text = 'The fee is $10.\n'; for (const side of ['a', 'b']) {
+    const p = page(); p.setTexts({ a: text, b: text }, {}, ''); assert.match(p.get('#live').innerHTML, /The texts are identical/);
+    await p.loadFile(side, pdfOf('contract.pdf', ['The fee is $10.', ''])); assert.equal(p.get('#t' + side).value, text);
+    assert.equal(p.get('#live').innerHTML, '<span>No differences ' + PART + '</span>');
+    p.compareNow(); const shown = () => p.get('#doc').innerHTML + p.get('#clist').innerHTML;
+    assert.ok(p.get('#doc').innerHTML.includes('No differences ' + PART) && p.get('#clist').innerHTML.includes('<b>No differences</b>' + PART)); assert.doesNotMatch(shown(), /identical/);
+    p.setTexts({ [side]: text }, {}, ''); assert.match(p.get('#doc').innerHTML, /No differences\. The two texts are identical/); assert.ok(!shown().includes(PART));
+  }
+});
+
+test('what a PDF could not give follows its text through Swap, Undo, Redo and settings, stays while it is edited and goes when it is replaced', async () => {
+  const start = async () => { const p = page(); p.setTexts({ a: original }, {}, ''); await p.loadFile('b', pdfOf('new.pdf', ['The fee is $12. The deposit is $50.', ''])); p.compareNow(); p.decide([p.st.vis[0]], 'rej'); p.showCompose(); return p; };
+  const mine = ['', PICTURE], none = ['', ''], check = (p, want, what) => { p.tick(350); assert.deepEqual(told(p), want, what); assert.deepEqual(under(p), want, what + ', under the box'); };
+  // whatever comes, one Undo brings the text back with what is to be said of it, and one Redo takes both away again
+  for (const [what, go, after] of [
+    ['Swap', p => p.get('#swapBtn').click(), [PICTURE, '']], ['another text', p => p.setTexts({ b: deposit }, {}, ''), none], ['the example', p => p.get('#exampleBtn').click(), none], ['Clear', p => p.setTexts({ b: '' }, {}, ''), none],
+    ['a comparison setting', p => { p.S.moves = !p.S.moves; p.onSetting('moves'); }, mine], ['the box pasted over', p => editBox(p, 'insertFromPaste', deposit, true), none], ['all of it deleted', p => editBox(p, 'deleteContentBackward', '', true), none],
+  ]) {
+    const p = await start(); check(p, mine, what); go(p); check(p, after, what); p.undo(); check(p, mine, what + ', undone'); p.redo(); check(p, after, what + ', done again'); p.undo(); check(p, mine, what + ', undone again');
+    p.compareNow(); assert.ok(p.get('#doc').innerHTML.includes('<b>Revised (new.pdf):</b> ' + PICTURE), what);
+  }
+  // typing in it, at both ends too, where a header and a footer stand
+  const p = await start(), text = p.get('#tb').value; editBox(p, 'insertText', 'Mind: ' + text.replace('$50', '$60') + ' Thanks.'); check(p, mine, 'edited'); assert.equal(p.st.names.b, '', 'though the name may go');
+  // the box's own Undo, past a gap between Delete and Paste, and past a setting that was switched
+  for (const switched of [false, true]) {
+    const p = await start(); editBox(p, 'deleteContentForward', '', true); check(p, none, 'deleted'); editBox(p, 'insertFromPaste', deposit); check(p, none, 'pasted');
+    if (switched) { p.S.moves = !p.S.moves; p.onSetting('moves'); }
+    editBox(p, 'historyUndo', ''); check(p, none, 'the gap'); editBox(p, 'historyUndo', text); check(p, mine, 'the box’s own Undo'); editBox(p, 'historyRedo', '', true); check(p, none, 'its Redo');
+    const q = await start(); editBox(q, 'insertFromPaste', deposit, true); check(q, none, 'pasted over'); if (switched) { q.S.moves = !q.S.moves; q.onSetting('moves'); }
+    editBox(q, 'historyUndo', text); check(q, mine, 'pasted over, undone in the box'); editBox(q, 'historyRedo', deposit, true); check(q, none, 'and done again there');
+  }
+});
+
+test('native Undo restores a PDF warning even after a different file opens in the other box', async () => {
+  for (const edited of [false, true]) {
+    const p = page(), text = 'The fee is $10.\n', before = edited ? 'New fee. ' + text : text;
+    await p.loadFile('b', pdfOf('terms.pdf', [text.trim(), '']));
+    if (edited) editBox(p, 'insertText', before);
+    editBox(p, 'insertText', 'X', true);
+    await p.loadFile('a', fileOf('draft.txt', new TextEncoder().encode(before)));
+    for (let i = 0; i < 2; i++) {
+      editBox(p, 'historyUndo', before); p.tick(350);
+      assert.deepEqual(under(p), ['', PICTURE]);
+      assert.equal(p.get('#live').innerHTML, '<span>No differences ' + PART + '</span>');
+      p.compareNow(); assert.ok(p.get('#doc').innerHTML.includes(PICTURE));
+      p.showCompose(); editBox(p, 'historyRedo', 'X', true); p.tick(350);
+      assert.deepEqual(under(p), ['', '']);
+    }
+    // A new file can have exactly the words currently in the box.
+    editBox(p, 'historyUndo', before); p.tick(350);
+    p.setTexts({ b: before }, { b: 'copy.txt' }, '');
+    editBox(p, 'insertText', 'X', true); editBox(p, 'historyUndo', before); p.tick(350);
+    assert.deepEqual(under(p), ['', '']);
+  }
+});
+
+test('native Undo of a combined deletion restores the PDF note even after the filename went away', async () => {
+  const p = page(), text = 'The fee is $10.\n';
+  await p.loadFile('b', pdfOf('partial.pdf', [text.trim(), '']));
+  editBox(p, 'deleteContentBackward', 'T'); p.tick(350);
+  assert.equal(p.st.names.b, '');
+  editBox(p, 'deleteContentBackward', '', true); p.tick(350);
+  assert.deepEqual(under(p), ['', '']);
+  editBox(p, 'historyUndo', text); p.tick(350);
+  assert.deepEqual(under(p), ['', PICTURE]);
+  editBox(p, 'historyRedo', '', true); p.tick(350);
+  assert.deepEqual(under(p), ['', '']);
+  // Swapping two empty boxes leaves the browser's Undo history intact.
+  p.get('#swapBtn').click(); editBox(p, 'historyUndo', text); p.tick(350);
+  assert.deepEqual(under(p), ['', PICTURE]);
+});
+
+test('of two files dropped at once, each keeps what is said of it, and an error says which one it means', async () => {
+  const p = page(), older = pdfOf('b.pdf', ['The fee is $10.', ''], 1), newer = pdfOf('a.pdf', ['The fee is $12.'], 2);
+  await p.loadTwo([newer, older]); assert.deepEqual(told(p), [PICTURE, '']); assert.ok(p.get('#doc').innerHTML.includes('<b>Original (b.pdf):</b>'));
+  const secret = fileOf('secret.pdf', pdf(pagesOf(['Secret']), { lock: lock({ V: 2, R: 3, bits: 128, user: 'secret' }) }), 3), sheet = fileOf('sheet.xls', new Uint8Array(4000), 3);
+  for (const [bad, want] of [[secret, /^“secret\.pdf”: This PDF is protected with a password\. Open it in your PDF reader/], [sheet, /^“sheet\.xls” isn’t plain text, a PDF/]]) for (const pair of [[older, bad], [bad, older]]) {
+    await p.loadTwo(pair); assert.match(notes(p).at(-1), want); assert.deepEqual(told(p), [PICTURE, ''], 'and nothing is replaced');
+  }
+  await p.loadFile('a', secret); assert.match(notes(p).at(-1), /^This PDF is protected/); // the one file just chosen needs no name
+});
+
+test('a text goes into its box while the browser doesn’t look for its direction, which it does again right after', () => {
+  // with dir="auto" Edge and Chrome look through the whole text again at each line they put in: 17 seconds for a long scan
+  const p = page(), box = p.get('#ta'); let v = '', then; Object.defineProperty(box, 'value', { get: () => v, set(s) { v = s; then = box.dir; } }); box.dir = 'auto';
+  p.setTexts({ a: original }, {}, ''); assert.deepEqual([v, then, box.dir], [original, '', 'auto']);
+});
+
+test('copying from Final or Inline leaves out the note above the text', async () => {
+  const p = page(), doc = p.get('#doc'); p.setTexts({ a: original }, {}, ''); await p.loadFile('b', pdfOf('new.pdf', ['The fee is $12.', ''])); p.compareNow(); p.setView('final');
+  const text = { contains: x => x === 'text' }; doc.lastElementChild = text; doc.contains = x => x === 'text' || x === 'note';
+  const copy = (from, to, meets = true) => { const did = []; let got; p.window.getSelection = () => ({ rangeCount: 1, isCollapsed: false, getRangeAt: () => ({ intersectsNode: () => meets, cloneRange: () => ({ startContainer: from, endContainer: to, setStart: (...x) => did.push('start', ...x), setEndAfter: x => did.push('end', x), toString: () => 'words' }) }) });
+    doc.fire('copy', { clipboardData: { setData(type, s) { got = s; } } }); return [got, did]; };
+  assert.deepEqual(copy('text', 'text'), ['words', []]); assert.deepEqual(copy('note', 'text'), ['words', ['start', text, 0]]); assert.deepEqual(copy('text', 'panel'), ['words', ['end', text]]);
+  assert.deepEqual(copy('note', 'note', false), [undefined, []], 'the note by itself is copied by the browser');
+  p.setView('inline'); let there = true; p.document.createElement = () => ({ appendChild() {}, querySelectorAll: s => s.includes('.banner') ? [{ remove() { there = false; } }] : [], get textContent() { return (there ? 'Original: … ' : '') + 'words'; } });
+  p.window.getSelection = () => ({ rangeCount: 1, getRangeAt: () => ({ commonAncestorContainer: doc, cloneContents() {} }) }); doc.nodeType = 1; let got; doc.fire('copy', { clipboardData: { setData(type, s) { got = s; } } }); assert.equal(got, 'words');
+});
+
+test('the review list says which draft has the numbers, and shows the first of them', () => {
+  const clauses = ['The buyer pays the price.', 'The seller ships the goods.', 'The buyer checks the goods.', 'The seller takes them back.'], own = clauses.map((s, i) => '2.' + (i + 1) + '. ' + s).join('\n\n');
+  for (const [a, b, who, tag] of [[clauses.join('\n\n'), own, 'revised text', 'ins'], [own, clauses.join('\n\n'), 'original', 'del']]) {
+    const p = page(); p.setTexts({ a, b }, {}, ''); p.compareNow(); assert.equal(p.st.vis.length, 1);
+    assert.ok(p.get('#clist').innerHTML.includes('Numbers that only the ' + who + ' has, in 4 places: </span>' + ['2.1', '2.2', '2.3'].map(n => '<' + tag + '>' + n + '</' + tag + '>').join(', ') + '…'));
+  }
+  const p = page(); p.setTexts({ a: own, b: own.replace(/^2/gm, '3') }, {}, ''); p.compareNow();
+  assert.ok(p.get('#clist').innerHTML.includes('Numbering changed in 4 places (clauses, lists, footnotes or contents pages): </span><del>2.1</del> <span class="arrow">→</span> <ins>3.1</ins>, <del>2.2</del>'));
 });

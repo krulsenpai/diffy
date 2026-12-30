@@ -1,154 +1,121 @@
 # Diffy
 
-**See what changed between two drafts. Keep it private.**
+Diffy compares two drafts word by word and lets you choose which edits to keep. It runs in your browser, works offline and never uploads your drafts. It’s free and you don’t need an account.
 
-![Diffy comparing two drafts of a text. Removed words are struck through in red, added words are underlined in green, moved sentences are blue, and yellow dots mark the edits that change the meaning.](screenshot.png)
+**[Open Diffy](https://krulsenpai.github.io/diffy/)** · [Try the example](https://krulsenpai.github.io/diffy/diffy.html#example) · [Download for offline use](https://github.com/krulsenpai/diffy/releases/latest/download/diffy.html)
 
-**[Open Diffy](https://krulsenpai.github.io/diffy/)** in your browser, [see it at work on an example](https://krulsenpai.github.io/diffy/diffy.html#example), or [download it](https://github.com/krulsenpai/diffy/releases/latest/download/diffy.html) to keep.
+You ask an AI agent to move the sentence about a public meeting to the start of a paragraph. It sends back the whole report and says “Done.”
 
-Paste two versions of a text. Diffy shows you every word that was added, removed, moved or quietly swapped, and points at the edits that change what the text says.
+It moved the sentence. It also moved the meeting from **March 4** to **March 14**.
 
-It is free. There is nothing to install and no account to make. And the text you paste never leaves your computer.
+![Diffy comparing two drafts of the Lighthouse Proposal. The meeting announcement has moved to the start of the last paragraph. Inside it, 4 is crossed out in red and 14 is underlined in green.](screenshot.png)
 
-## Read the terms. Go on.
+Of the 14 other edits shown above, two change what the committee promised.
 
-You have a contract and a "lightly revised" contract. You search *compare text online*, paste both into a stranger's text box, and get a tidy answer in two seconds.
+> The committee will **not** approve the funding ~~if~~ **unless** the community supports it.
 
-Now open that site's terms of service.
+In the original, community support guaranteed approval. In the revision, the committee can still say no.
 
-Some of them take a **perpetual, irrevocable, worldwide licence** to use, reproduce and build on whatever you paste. No fee. No notice. No end date.
+[Try keeping just the move](https://krulsenpai.github.io/diffy/diffy.html#example). In the last paragraph, click the blue sentence and **Accept** the move. Open **Final** and set **Undecided changes** to **Reject**. The meeting stays on March 4 and the committee keeps its original promise.
 
-So that was your unsigned contract. Your unpublished chapter. Your medical letter. Your NDA, the one about not sharing things.
+## Compare your own drafts
 
-The tool was free because you paid with the text. Nobody reads the terms before pasting, and the whole business depends on that.
+1. Paste the first draft into **Original** and the edited copy into **Revised**. Or drop two files onto the page. Diffy uses the older file as the original.
+2. Press **Compare**. Choose **Inline** to see edits marked in the text or **Side by side** to read both drafts together.
+3. Click a change to **Accept** the new wording or **Reject** it and keep the original.
+4. Open **Final** to check the result, then copy or download it.
 
-Diffy never receives your text in the first place. All the work happens on your own computer, inside your browser, and it keeps working with the internet switched off.
+By default, **Final** uses the revised wording for anything you skipped, including changes hidden by filters. Set **Undecided changes** to **Reject** to keep only the edits you approved.
 
-## What it does
+To share the comparison, choose **Export** → **Download redline**. You’ll get a marked-up copy anyone can open in a browser. You can also print it or save it as a PDF.
 
-- **Reads like an editor.** It compares sentence by sentence, so a paragraph that was split, merged or re-wrapped doesn't turn the whole page red. Changes are marked word by word, and a fixed typo letter by letter. Add a clause to a numbered contract and you see one new clause and one renumbering, not a page of changed numbers.
-- **Flags what changes the meaning.** *will* → *will not*. *5 mg* → *50 mg*. *may* → *must*. *some* → *all*. *and* → *or*. A name, a date, a link that now points somewhere else. A box that got ticked. Two names, or two figures, that quietly changed places.
-- **Sees what you can't.** *liable* → *viable*. A letter from another alphabet hiding in a word. Invisible characters, and ones that flip the direction of the text.
-- **Keeps the noise out of the way.** Spelling, punctuation, quotes, spacing and formatting each get a category you can hide. "Meaning only" leaves just the edits that matter.
-- **Follows moves.** A paragraph that moved, even one edited on the way, shows up as a move, not as something deleted here and something new over there.
-- **Track changes, minus Word.** Accept or reject changes one at a time or decide identical replacements together, then copy or download the finished text.
-- **Opens real files.** Word documents (`.docx`), LibreOffice and OpenOffice documents (`.odt`), plain text, Markdown and saved web pages.
-- **Gives you something to send.** The finished text, a marked-up page that shows every change, a printout or a PDF.
+## Reviewing a long document
 
-## How to use it
+Suppose a site adds one word to its terms of service.
 
-1. **[Open Diffy](https://krulsenpai.github.io/diffy/)**.
-2. Paste the old version into **Original** and the new one into **Revised**. Or drop two files onto the page: the older one becomes the original.
-3. Press **Compare**.
+> We do not **knowingly** collect personal information.
 
-Accept or reject each change, the way you would with tracked changes in Word. A yellow dot marks a change that can alter the meaning. On a phone or tablet, the change sits at the bottom of the screen with its buttons under your thumb, and the next one follows by itself.
+Diffy puts a yellow dot beside *knowingly* because it changes what the site promises. It also flags changes to numbers and dates and can spot look-alike words such as *liable* and *viable*.
 
-If the same replacement turns up several times, click it and choose **Next** to read the others in context. Once you decide one, Diffy can offer to do the same for the rest. **Undo** takes back the group and keeps your first choice.
+Choose **Meaning only** to review flagged edits first. An important edit can still go unflagged, so choose **All** for a full review, including spacing and typography.
 
-When you are done, open **Final** to copy or download the finished text.
+Diffy compares text in any language, but spelling checks and flags for words like *knowingly*, *not* and *must* work in English only.
 
-Just curious? [Open the built-in example](https://krulsenpai.github.io/diffy/diffy.html#example), or press **Try an example** on the first screen, then **Compare**.
+If your editor renamed a character throughout a novel, click one replacement and choose **Next** to read the others in context. By default, if the same replacement appears at least three times, Diffy offers to apply your decision to the rest. **Undo** reverses the group and keeps your first choice.
 
-If you like the keyboard: `J` `K` move between changes · `A` `R` accept or reject · `F` next flag · `G` other end of a move · `1` `2` `3` switch views · `?` everything else
+Use `J` and `K` to move forward and back, `F` to jump to the next flag, and `A` or `R` to accept or reject. Press `?` for all shortcuts.
 
-## Is it really private?
+## Files
 
-Yes, and you can check without taking anyone's word for it.
+Diffy opens Word (`.docx`), LibreOffice and OpenOffice (`.odt`), PDF, plain text, Markdown and HTML files. For older Word files (`.doc`), copy and paste the text.
 
-- **Your text stays on your computer.** Diffy has nowhere to send it: there is no account, and nothing on the internet is waiting to receive what you paste.
-- **It works offline.** Open Diffy, switch off your Wi-Fi, and compare something. It works exactly the same, because it never used the internet.
-- **Nothing is kept.** Close the tab and your texts are gone. The only thing Diffy remembers is your settings, such as the theme, and those stay in your own browser.
-- **Your browser enforces it.** The page carries a rule that forbids it from loading or sending anything, and it is your browser that applies the rule, not Diffy. The details are at the bottom of this page.
+For `.docx` and `.odt` files, Diffy reads the text as if you’d accepted all tracked changes. It includes headers, footers, footnotes, endnotes and table text. It skips comments, hidden text and page layout.
 
-## Keep your own copy
+In a PDF, Diffy reads the stored text and joins lines back into paragraphs. You can compare a Word draft with the PDF you’re asked to sign.
 
-Diffy is made to be downloaded once and kept, like a document on your desktop. [Download `diffy.html`](https://github.com/krulsenpai/diffy/releases/latest/download/diffy.html), save it anywhere, and double-click it. It opens in your browser like a web page, with or without internet. That one file is the whole program, and it will keep working for as long as you keep it.
+**Check where amounts and answers appear in the PDF.** A printed form can lose its field labels, and a table can leave out empty cells. Diffy names pages where it spots a problem, but a value can still move without the text changing. In the comparison, a bar (`|`) separates cells or a label and its answer. Two slashes (`//`) mark an empty line inside a cell.
 
-For anything sensitive, use your own copy. The online one is the same file, but a copy on your own disk is the one version nobody else can change.
+Diffy can’t read words in pictures, and it won’t open a scan that holds no text. If a page has a large picture or letters Diffy can’t read, it names the page under your text and again above the results. “No differences” then says that it covers only what Diffy could read.
 
-Diffy cannot check for updates, because it cannot reach the internet. Press `?` inside Diffy to see which version you have, and look at the [releases](https://github.com/krulsenpai/diffy/releases) for a newer one. [What's new](CHANGELOG.md) lists what changed in each.
+Diffy can flag changes to link addresses in `.docx`, `.odt`, PDF and Markdown files. In saved HTML pages, Diffy reads only the link text, so a change to the address alone won’t show up.
 
-## Good to know
+The **Download** button in **Final** shows whether Diffy will save plain text (`.txt`) or Markdown (`.md`).
 
-- **PDFs and other formats.** Diffy opens Word `.docx` files, LibreOffice and OpenOffice `.odt` files, plain text, Markdown and saved web pages. For a PDF, an old `.doc` file or anything else, copy the text and paste it in.
-- **Word and LibreOffice files.** Diffy compares the words, not the look: fonts, bold and table layout are ignored. A table is read row by row, and headers and footers are read too. Struck-through words and the address behind a link are shown, so a link that quietly points somewhere new is flagged. Tracked changes are read as if they had all been accepted.
-- **Languages.** Diffy compares text in any language, and flags changed figures, links and look-alike characters in all of them. The flags for words like *not*, *must* and *all*, and the spelling checks, only know English.
-- **A flag is a hint, not a verdict.** The yellow dots point at the edits most likely to matter, but an edit without a dot can still matter. For anything important, read every change. Out of the box Diffy tucks away pure spacing and quote-style changes; **All** brings them back.
-- **Your browser.** Diffy needs a reasonably recent browser. If yours has not been updated in a couple of years, update it first.
+## Privacy and offline use
 
-## Found a problem, or missing something?
+To compare a confidential contract, [download `diffy.html`](https://github.com/krulsenpai/diffy/releases/latest/download/diffy.html) and double-click it. That file contains the whole app. You can disconnect from the internet before opening either document.
 
-[Report it here](https://github.com/krulsenpai/diffy/issues/new/choose). You need a free GitHub account.
+Even on the website, Diffy compares your drafts on your device. Your browser blocks Diffy from uploading them.
 
-That page is public, so **never paste a real document into it**. Diffy keeps your text private; a bug report shouldn't undo that. Make up a sentence that shows the problem, or use the built-in example, and describe the rest in words.
+Your browser remembers your preferences. Diffy keeps no copy of your drafts or review, so **save the result before closing the tab**.
 
-If you have found a way to make Diffy leak text, don't post it publicly at all: [report it privately](SECURITY.md).
+Your browser’s writing tools, AI assistants and extensions may still be able to read your text. If you know and trust yours, use Diffy as usual. If a draft is sensitive and you aren’t sure what yours can see, use a private window, where most of these are off. To open your downloaded copy there, drag `diffy.html` into the window.
 
-## Support Diffy
+Diffy never checks for updates. Press `?` to see your version, then check the [releases](https://github.com/krulsenpai/diffy/releases) or [changelog](CHANGELOG.md).
 
-Diffy is free and stays free. It has no ads, no account and no tracking, so it has no income either. If it saves you time, you will soon be able to support its development:
+## Feedback and support
 
-- **GitHub Sponsors:** coming soon.
-- **Buy Me a Coffee:** coming soon.
+[Report a bug or suggest a feature](https://github.com/krulsenpai/diffy/issues/new/choose). Reports are public, so please use made-up text that reproduces the problem. [Report security issues privately](SECURITY.md).
 
----
+Support for Diffy’s development through GitHub Sponsors and Buy Me a Coffee is coming soon.
 
 ## For the technically minded
 
-Nothing below is needed to use Diffy.
+Diffy lines up sentences before comparing the words inside them. That lets it follow edits across paragraph breaks and recognise a passage that moved even when someone edited it along the way.
 
-### How the privacy is enforced
+### Check what stays local
 
-A privacy policy is a promise. Diffy ships a rule your browser enforces.
+Open your browser’s developer tools, clear the Network log and compare two drafts. The comparison makes no requests.
 
-- **No requests.** The page's Content-Security-Policy says `default-src 'none'` and `connect-src 'none'`. The page cannot load, fetch or post anything: no uploads, analytics, fonts or CDNs.
-- **One script.** `script-src` allows only the script inside the file, matched by its SHA-256 hash. Nothing injected or added can run beside it.
-- **No way out.** A policy cannot stop a page from sending you to another address, so that part is the script's job: it has no links out and nothing that navigates. It is the only code that runs, and you can read it.
-- **Nothing kept.** Your texts live in the tab and go when it closes. Only your settings are saved, in your browser's `localStorage`.
-- **Extensions are the exception.** A browser extension you allow on every site can read any page, Diffy's too, and the page's policy can't stop it. Diffy asks writing assistants and translators to leave your texts alone, but can't make them. For a sensitive text, use a private window, where browsers keep extensions out unless you let them in.
-- **A copy you can verify.** The hash in the policy ties the script to the policy, and whoever edits the file can edit both. So each release also lists the SHA-256 of `diffy.html` itself. Match it and you have the released file, byte for byte.
+The page’s Content Security Policy sets `default-src 'none'`, `connect-src 'none'` and `form-action 'none'`. Only the inline script matching the SHA-256 hash in the policy can run. It writes only settings to `localStorage`.
 
-Check it yourself: open DevTools, watch the Network tab, compare something. Or read the source. It is one file.
+The policy alone can’t stop a page from opening another web address. Diffy has no external links and no code that navigates to another site. Downloads use local `blob:` URLs.
 
-### Check your download
+The policy and script live in the same file. To check the whole download, compare its SHA-256 with the one on the [release page](https://github.com/krulsenpai/diffy/releases).
 
-Every [release](https://github.com/krulsenpai/diffy/releases) lists the SHA-256 of `diffy.html`. Compare it with yours:
-
-```bash
+```sh
 sha256sum diffy.html                    # Linux
 shasum -a 256 diffy.html                # macOS
 certutil -hashfile diffy.html SHA256    # Windows
 ```
 
-### Why prose needed its own diff
+### CriticMarkup
 
-Code never had this problem, because `git diff` runs on your own machine. Prose did. A line-based diff turns one moved comma into a red paragraph, so people went online instead. Diffy lines up sentences instead of lines, then compares the words inside them.
+If your editor supports CriticMarkup, choose **Export** → **Download CriticMarkup**. Diffy applies your decisions and marks undecided changes as suggestions in a new Markdown file.
 
-### More about files and exports
+### Host or change Diffy
 
-- Plain text is read in most encodings. From `.docx` and `.odt` files, footnotes, endnotes, headers and footers come along too.
-- Markdown and HTML markup is understood: a formatting change gets its own category, and a link that now points elsewhere is flagged.
-- CriticMarkup export: your decisions are applied and the changes you left open become suggestions.
+Serve `diffy.html` as a static file or enable GitHub Pages on a fork. After editing the script, update its hash so the browser will run it, then run the tests with Node.js.
 
-### Host your own
-
-It is a static file. Fork the repo, turn on GitHub Pages, done.
-
-### Change it
-
-Edit the script in `diffy.html`, then:
-
-```bash
-node rehash.mjs                # re-pin the script's hash, or the browser won't run your edit
-node --test tests/*.test.mjs   # a few seconds, no dependencies
+```sh
+node rehash.mjs
+node --test tests/*.test.mjs
 ```
-
-The tests check, among other things, that accepting or rejecting every change gives back your exact text.
 
 ## License
 
 [GNU AGPL, version 3 only](LICENSE) (`AGPL-3.0-only`). Copyright (C) 2026 krulsenpai.
 
-Use it, fork it, host it. If you host a modified Diffy for other people, you share your source with them. If that sounds strict, scroll back up.
+If you host a modified version of Diffy for others, offer them the source code for that version.
 
-**What you make with Diffy is yours.** The licence covers Diffy, not your documents. The final text, the redline page and every other file Diffy exports belong to you. A redline page carries a little of Diffy's styling so that it looks right; you may use, copy and share that styling without any conditions.
+**Your documents and exports are yours.** You may use, copy and share the Diffy styling included in exported redline pages without any conditions.
